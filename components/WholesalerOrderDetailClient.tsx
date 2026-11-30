@@ -36,6 +36,7 @@ import {
   doc,
   onSnapshot,
   updateDoc,
+  deleteDoc,
   collection,
   query,
   where,
@@ -43,9 +44,12 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { toast } from '@/context/ToastContext';
+import { useAuth } from '@/context/AuthContext';
 import { useBusinessSettings, formatStoreAddress, formatStorePhone } from '@/lib/businessSettings';
 import { usePrinter } from '@/context/PrinterContext';
 import A4InvoiceModal from '@/components/A4InvoiceModal';
+import { OrderActionOtpModal } from '@/components/OrderActionOtpModal';
+import { logAuditEvent } from '@/lib/auditLogger';
 
 export interface PaymentEntry {
   id: string;
@@ -120,14 +124,30 @@ const getTodayDateStr = () => {
 
 export default function WholesalerOrderDetailClient({ orderId }: { orderId: string }) {
   const router = useRouter();
+  const { user, employeeProfile } = useAuth();
   const { settings: businessSettings } = useBusinessSettings();
   const { isConnected: isPrinterConnected, printerType, printReceipt } = usePrinter();
+
+  // Admin security check: SuperAdmin or Management/Admin department
+  const isSuperAdmin = Boolean(
+    employeeProfile?.isSuperAdmin ||
+    (user?.email && !employeeProfile) ||
+    employeeProfile?.department === 'Management' ||
+    employeeProfile?.department === 'Admin' ||
+    (employeeProfile as any)?.role === 'SuperAdmin' ||
+    (employeeProfile as any)?.role === 'admin'
+  );
 
   const [order, setOrder] = useState<WholesalerOrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [showThermalModal, setShowThermalModal] = useState(false);
   const [isA4InvoiceOpen, setIsA4InvoiceOpen] = useState(false);
+
+  // Delete modal state
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeletingOrder, setIsDeletingOrder] = useState(false);
+  const [isOtpModalOpen, setIsOtpModalOpen] = useState(false);
 
   // Payment installment states
   const [installmentAmount, setInstallmentAmount] = useState<string>('');
@@ -316,6 +336,85 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
       toast.error('Failed to Remove', err?.message || 'Could not remove installment.');
     } finally {
       setDeletingPaymentId(null);
+    }
+  };
+
+  // Trigger Delete Order Click (checks Super Admin role or opens OTP modal)
+  const handleDeleteOrderClick = () => {
+    if (!order) return;
+    if (isSuperAdmin) {
+      setIsDeleteModalOpen(true);
+    } else {
+      setIsOtpModalOpen(true);
+    }
+  };
+
+  // Delete Order Confirmation Handler (Super Admin)
+  const handleConfirmDeleteOrder = async () => {
+    if (!order) return;
+    if (!isSuperAdmin) {
+      setIsDeleteModalOpen(false);
+      setIsOtpModalOpen(true);
+      return;
+    }
+    try {
+      setIsDeletingOrder(true);
+      await deleteDoc(doc(db, 'orders', order.id));
+      await logAuditEvent({
+        action: `Wholesaler Order Deleted: ${order.orderId}`,
+        actionType: 'order_deleted',
+        description: `Super Admin deleted wholesale order ${order.orderId} for ${order.wholesalerName} (Amount: ₹${Number(order.totalAmount).toLocaleString('en-IN')})`,
+        employeeId: employeeProfile?.id || 'superadmin',
+        employeeName: employeeProfile?.name || user?.email?.split('@')[0] || 'Super Admin',
+        employeeRole: employeeProfile?.isSuperAdmin ? 'SuperAdmin' : employeeProfile?.department || 'SuperAdmin',
+        orderId: order.id,
+        orderCode: order.orderId,
+        customerName: order.wholesalerName,
+        customerPhone: order.wholesalerMobile,
+        amount: Number(order.totalAmount) || 0,
+      });
+      toast.success('Order Deleted', `Wholesaler Order ${order.orderId} deleted successfully.`);
+      setIsDeleteModalOpen(false);
+      router.push('/wholesaler-orders');
+    } catch (err: any) {
+      console.error('Failed to delete order:', err);
+      toast.error('Delete Failed', err?.message || 'Failed to delete order.');
+    } finally {
+      setIsDeletingOrder(false);
+    }
+  };
+
+  // Callback once staff successfully verifies OTP with Admin
+  const handleAuthOtpSuccess = async (verifiedToken: string) => {
+    if (!order) return;
+
+    try {
+      setIsDeletingOrder(true);
+      await deleteDoc(doc(db, 'orders', order.id));
+      await logAuditEvent({
+        action: `Wholesaler Order Deleted via OTP: ${order.orderId}`,
+        actionType: 'order_deleted',
+        description: `Staff member ${employeeProfile?.name || 'Staff'} deleted wholesale order ${order.orderId} after OTP verification (Amount: ₹${Number(order.totalAmount).toLocaleString('en-IN')})`,
+        employeeId: employeeProfile?.id || 'staff',
+        employeeName: employeeProfile?.name || 'Staff Member',
+        employeeCode: employeeProfile?.empId,
+        employeeRole: employeeProfile?.department || 'Staff',
+        orderId: order.id,
+        orderCode: order.orderId,
+        customerName: order.wholesalerName,
+        customerPhone: order.wholesalerMobile,
+        amount: Number(order.totalAmount) || 0,
+        notes: `OTP Authorization Token: ${verifiedToken}`,
+      });
+      toast.success('Order Deleted', `Wholesaler Order ${order.orderId} was deleted successfully.`);
+      setIsOtpModalOpen(false);
+      setIsDeleteModalOpen(false);
+      router.push('/wholesaler-orders');
+    } catch (err: any) {
+      console.error('Failed to delete order via OTP authorization:', err);
+      toast.error('Delete Failed', err?.message || 'Could not delete order.');
+    } finally {
+      setIsDeletingOrder(false);
     }
   };
 
@@ -508,6 +607,17 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
           >
             <Printer size={14} />
             <span>Print Thermal Receipt</span>
+          </button>
+
+          {/* Delete Wholesaler Order */}
+          <button
+            type="button"
+            onClick={handleDeleteOrderClick}
+            className="h-9 px-3.5 text-xs font-bold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs inline-flex items-center gap-1.5 cursor-pointer transition-colors active:scale-95"
+            title={isSuperAdmin ? "Delete Order" : "Delete Order (Requires Super Admin OTP Authorization)"}
+          >
+            <Trash2 size={14} />
+            <span>Delete</span>
           </button>
         </div>
       </div>
@@ -1402,6 +1512,69 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
           <p>Visit Again!</p>
         </div>
       </div>
+
+      {/* ── MODAL: Delete Confirmation Modal (Super Admin) ─────────────────────────────────── */}
+      {isDeleteModalOpen && order && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-full bg-red-50 text-red-500 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle size={22} />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] uppercase font-bold tracking-wider bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
+                    Super Admin
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-slate-900">Delete Wholesaler Order</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Are you sure you want to delete order <strong className="text-slate-800">{order.orderId}</strong> ({order.wholesalerName}, ₹{Number(order.totalAmount).toLocaleString('en-IN')})? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setIsDeleteModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteOrder}
+                disabled={isDeletingOrder}
+                className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-700 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isDeletingOrder ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                <span>Delete Order</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: Order Action OTP Modal (Staff Login) ────────────────────── */}
+      <OrderActionOtpModal
+        isOpen={isOtpModalOpen}
+        onClose={() => setIsOtpModalOpen(false)}
+        order={
+          order
+            ? {
+                id: order.id,
+                code: order.orderId || order.id,
+                customerName: order.wholesalerName || order.companyName || 'Wholesaler Customer',
+                totalAmount: order.totalAmount,
+                orderDate: order.orderDate,
+              }
+            : null
+        }
+        action="delete"
+        requestedBy={employeeProfile?.name || employeeProfile?.mobile || user?.email?.split('@')[0] || 'Staff Member'}
+        onAuthorized={handleAuthOtpSuccess}
+      />
 
       {/* ── MODAL: A4 Tax Invoice Modal ────────────────────────────────────────── */}
       <A4InvoiceModal

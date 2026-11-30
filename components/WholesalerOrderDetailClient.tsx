@@ -104,6 +104,8 @@ export interface WholesalerOrderRecord {
   paymentMode?: string;
   paymentStatus?: 'Paid' | 'Partial' | 'Pending';
   payments?: PaymentEntry[];
+  discount?: number;
+  discountAmount?: number;
   orderType: string;
   orderStatus?: string;
   status: 'Pending' | 'Approved' | 'Processing' | 'Delivered' | 'Cancelled';
@@ -1250,7 +1252,7 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
             {/* Scrollable Receipt Preview */}
             <div className="max-h-[65vh] overflow-y-auto pr-1">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono text-[10px] space-y-2">
-                {/* Store Header */}
+                {/* 1. Company Details (All Center Aligned) */}
                 <div className="text-center border-b border-dashed border-slate-300 pb-2">
                   <h2 className="text-xs font-black uppercase tracking-wide truncate">
                     {businessSettings.businessName || 'PATTABIRAM SWEETS'}
@@ -1266,36 +1268,19 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                   {businessSettings.fssaiNumber && (
                     <p className="text-[9px] text-slate-500">FSSAI: {businessSettings.fssaiNumber}</p>
                   )}
-                  <div className="mt-1 pt-1 border-t border-dashed border-slate-300 text-[10px] font-bold uppercase tracking-wider text-slate-800">
-                    WHOLESALE TAX INVOICE
+                  <div className="mt-1 pt-1 border-t border-dashed border-slate-300 text-[9px] text-slate-600">
+                    Bill No: {order.orderId} &bull; {order.orderDate || '—'}
                   </div>
                 </div>
 
-                {/* Order Information */}
-                <div className="text-[9px] space-y-0.5 border-b border-dashed border-slate-300 py-1.5">
-                  <div className="flex justify-between font-bold">
-                    <span>Order: {order.orderId}</span>
-                    <span>{order.orderDate || '—'}</span>
-                  </div>
-                  <div>Wholesaler: <span className="font-bold">{order.wholesalerName}</span></div>
-                  {order.companyName && <div>Company: {order.companyName}</div>}
-                  {order.wholesalerMobile && <div>Mobile: {order.wholesalerMobile}</div>}
-                  {order.wholesalerGstin && <div>Wholesaler GST: {order.wholesalerGstin}</div>}
-                  {order.deliveryAddress && <div className="truncate">Address: {order.deliveryAddress}</div>}
-                  <div className="flex justify-between pt-0.5">
-                    <span>Price Tier: {order.priceListName || 'Standard'}</span>
-                    <span className="font-semibold">Status: {order.status || 'Pending'}</span>
-                  </div>
-                </div>
-
-                {/* Items Table */}
-                <div className="py-1">
+                {/* 2. Selected Items */}
+                <div className="py-1 border-b border-dashed border-slate-300">
                   <div className="flex justify-between font-bold pb-1 border-b border-slate-200 text-slate-600">
                     <span className="w-1/2">Item</span>
                     <span className="w-1/4 text-center">Qty</span>
                     <span className="w-1/4 text-right">Total</span>
                   </div>
-                  <div className="divide-y divide-slate-200">
+                  <div className="divide-y divide-slate-100">
                     {(order.items || []).map((it, idx) => {
                       const qty = parseFloat(String(it.quantity || 1)) || 1;
                       const price = parseFloat(String(it.assignedPrice || it.standardPrice || 0)) || 0;
@@ -1307,12 +1292,7 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                             <span className="font-bold">₹{lineTotal.toFixed(2)}</span>
                           </div>
                           <div className="text-[8px] text-slate-500 flex justify-between">
-                            <span>{qty} {it.unit || 'kg'} x ₹{price}</span>
-                            {it.needsManufacturing ? (
-                              <span className="text-amber-700 italic font-semibold">[Mfg]</span>
-                            ) : (
-                              <span className="text-emerald-700 font-semibold">[Stock]</span>
-                            )}
+                            <span>{qty} {it.unit || 'kg'} x ₹{price.toFixed(2)}</span>
                           </div>
                         </div>
                       );
@@ -1320,22 +1300,16 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                   </div>
                 </div>
 
-                {/* Totals Breakdown */}
-                <div className="border-t border-dashed border-slate-300 pt-1.5 space-y-0.5">
+                {/* 3. Sub Total, Discount, Grand Total, Received Amount, Payment Status */}
+                <div className="py-1.5 space-y-0.5 border-b border-dashed border-slate-300">
                   <div className="flex justify-between">
-                    <span>Subtotal:</span>
-                    <span>₹{(order.taxableAmount ?? order.subtotal ?? 0).toFixed(2)}</span>
+                    <span>Sub Total:</span>
+                    <span>₹{(order.taxableAmount ?? (order.subtotal || totalAmount)).toFixed(2)}</span>
                   </div>
-                  {order.cgstAmount ? (
-                    <div className="flex justify-between text-slate-600">
-                      <span>CGST ({order.cgstPercent ?? 2.5}%):</span>
-                      <span>₹{order.cgstAmount.toFixed(2)}</span>
-                    </div>
-                  ) : null}
-                  {order.sgstAmount ? (
-                    <div className="flex justify-between text-slate-600">
-                      <span>SGST ({order.sgstPercent ?? 2.5}%):</span>
-                      <span>₹{order.sgstAmount.toFixed(2)}</span>
+                  {order.discountAmount && Number(order.discountAmount) > 0 ? (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Discount:</span>
+                      <span>-₹{Number(order.discountAmount).toFixed(2)}</span>
                     </div>
                   ) : null}
                   <div className="flex justify-between text-[11px] font-black border-t border-slate-300 pt-1 text-slate-900">
@@ -1343,29 +1317,59 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                     <span>₹{totalAmount.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between font-bold text-emerald-800">
-                    <span>Total Paid:</span>
+                    <span>Received Amount:</span>
                     <span>₹{receivedAmount.toFixed(2)}</span>
                   </div>
-                  <div className="flex justify-between font-black text-rose-700">
-                    <span>Balance Due:</span>
-                    <span>₹{balanceDue.toFixed(2)}</span>
+                  {balanceDue > 0.01 && (
+                    <div className="flex justify-between font-black text-rose-700">
+                      <span>Balance Due:</span>
+                      <span>₹{balanceDue.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-slate-700">
+                    <span>Payment Status:</span>
+                    <span className="font-bold">{isSettled ? 'Paid' : (receivedAmount > 0 ? 'Partial' : 'Pending')}{order.paymentMode ? ` (${order.paymentMode})` : ''}</span>
                   </div>
                 </div>
 
-                {/* Installments Breakdown */}
-                {order.payments && order.payments.length > 0 && (
-                  <div className="border-t border-dashed border-slate-300 pt-1.5 text-[8px] space-y-0.5 text-slate-700">
-                    <p className="font-bold uppercase text-slate-500">Installments Recorded:</p>
-                    {order.payments.map((p, idx) => (
-                      <div key={idx} className="flex justify-between">
-                        <span>#{idx + 1} {p.mode} ({p.paidAt ? new Date(p.paidAt).toLocaleDateString() : ''})</span>
-                        <span className="font-bold">₹{Number(p.amount).toFixed(2)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {/* 4. Inclusive of all taxes CGST & SGST, and Total Tax in Grand Total */}
+                {(() => {
+                  const cgstPct = order.cgstPercent ?? 2.5;
+                  const sgstPct = order.sgstPercent ?? 2.5;
+                  let cgstVal = order.cgstAmount ?? 0;
+                  let sgstVal = order.sgstAmount ?? 0;
+                  let totalTax = (order.tax && order.tax > 0) ? order.tax : (cgstVal + sgstVal);
 
-                {/* Footer */}
+                  if (cgstVal === 0 && sgstVal === 0 && totalTax > 0) {
+                    cgstVal = totalTax / 2;
+                    sgstVal = totalTax / 2;
+                  }
+                  if (totalTax === 0 && totalAmount > 0) {
+                    const base = totalAmount / (1 + (cgstPct + sgstPct) / 100);
+                    totalTax = totalAmount - base;
+                    cgstVal = totalTax / 2;
+                    sgstVal = totalTax / 2;
+                  }
+
+                  return (
+                    <div className="pt-1.5 space-y-0.5 text-center">
+                      <p className="text-[9px] font-bold text-slate-600 uppercase">Inclusive of all taxes</p>
+                      <div className="flex justify-between text-[9px] text-slate-700">
+                        <span>CGST ({cgstPct}%):</span>
+                        <span className="font-bold">₹{cgstVal.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-[9px] text-slate-700">
+                        <span>SGST ({sgstPct}%):</span>
+                        <span className="font-bold">₹{sgstVal.toFixed(2)}</span>
+                      </div>
+                      <p className="text-[9px] font-bold text-slate-800 pt-1 border-t border-dashed border-slate-200">
+                        Total Tax in Grand Total: ₹{totalTax.toFixed(2)}
+                      </p>
+                    </div>
+                  );
+                })()}
+
+                {/* 5. Clean Footer */}
                 <div className="text-center text-[8px] text-slate-400 pt-2 border-t border-dashed border-slate-300">
                   <p>{businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets!'}</p>
                   <p>Visit Again!</p>
@@ -1403,7 +1407,7 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
 
       {/* ── Universal 80mm Thermal Receipt (Used by window.print / @media print) ── */}
       <div id="receipt-print-area" className="hidden print:block font-mono text-black text-[11px] leading-tight space-y-2 p-2 bg-white">
-        {/* Store Header */}
+        {/* 1. Company Details (All Center Aligned) */}
         <div className="text-center border-b border-dashed border-black pb-2">
           <h2 className="text-sm font-black uppercase tracking-wider">{businessSettings.businessName || 'PATTABIRAM SWEETS'}</h2>
           {businessSettings.tagline && <p className="text-[10px] italic">{businessSettings.tagline}</p>}
@@ -1411,29 +1415,12 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
           <p className="text-[10px]">Ph: {formatStorePhone(businessSettings)}</p>
           {businessSettings.gstNumber && <p className="text-[10px] font-bold">GSTIN: {businessSettings.gstNumber}</p>}
           {businessSettings.fssaiNumber && <p className="text-[9px]">FSSAI: {businessSettings.fssaiNumber}</p>}
-          <div className="mt-1 pt-1 border-t border-dashed border-black text-[11px] font-black uppercase">
-            WHOLESALE TAX INVOICE
+          <div className="mt-1 pt-1 border-t border-dashed border-black text-[10px]">
+            Bill No: {order.orderId} &bull; {order.orderDate || '—'}
           </div>
         </div>
 
-        {/* Order Details */}
-        <div className="text-[10px] space-y-0.5 border-b border-dashed border-black pb-2">
-          <div className="flex justify-between font-bold">
-            <span>Bill No: {order.orderId}</span>
-            <span>{order.orderDate || '—'}</span>
-          </div>
-          <div>Wholesaler: <span className="font-bold">{order.wholesalerName}</span></div>
-          {order.companyName && <div>Company: {order.companyName}</div>}
-          {order.wholesalerMobile && <div>Mobile: {order.wholesalerMobile}</div>}
-          {order.wholesalerGstin && <div>Wholesaler GST: {order.wholesalerGstin}</div>}
-          {order.deliveryAddress && <div>Address: {order.deliveryAddress}</div>}
-          <div className="flex justify-between pt-0.5">
-            <span>Price Tier: {order.priceListName || 'Standard'}</span>
-            <span className="font-bold">Status: {order.status || 'Pending'}</span>
-          </div>
-        </div>
-
-        {/* Items Table */}
+        {/* 2. Selected Items */}
         <div className="border-b border-dashed border-black pb-2">
           <div className="flex justify-between font-bold text-[10px] border-b border-black pb-1 mb-1">
             <span className="w-1/2">Item</span>
@@ -1452,8 +1439,7 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                     <span>₹{lineTotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-[9px]">
-                    <span>{qty} {it.unit || 'kg'} x ₹{price}</span>
-                    <span>{it.needsManufacturing ? '[Mfg]' : '[In Stock]'}</span>
+                    <span>{qty} {it.unit || 'kg'} x ₹{price.toFixed(2)}</span>
                   </div>
                 </div>
               );
@@ -1461,22 +1447,16 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
           </div>
         </div>
 
-        {/* Totals */}
+        {/* 3. Sub Total, Discount, Grand Total, Received Amount, Payment Status */}
         <div className="text-[10px] space-y-0.5 border-b border-dashed border-black pb-2">
           <div className="flex justify-between">
-            <span>Subtotal:</span>
-            <span>₹{(order.taxableAmount ?? order.subtotal ?? 0).toFixed(2)}</span>
+            <span>Sub Total:</span>
+            <span>₹{(order.taxableAmount ?? (order.subtotal || totalAmount)).toFixed(2)}</span>
           </div>
-          {order.cgstAmount ? (
+          {order.discountAmount && Number(order.discountAmount) > 0 ? (
             <div className="flex justify-between">
-              <span>CGST ({order.cgstPercent ?? 2.5}%):</span>
-              <span>₹{order.cgstAmount.toFixed(2)}</span>
-            </div>
-          ) : null}
-          {order.sgstAmount ? (
-            <div className="flex justify-between">
-              <span>SGST ({order.sgstPercent ?? 2.5}%):</span>
-              <span>₹{order.sgstAmount.toFixed(2)}</span>
+              <span>Discount:</span>
+              <span>-₹{Number(order.discountAmount).toFixed(2)}</span>
             </div>
           ) : null}
           <div className="flex justify-between text-xs font-black border-t border-black pt-1">
@@ -1484,29 +1464,59 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
             <span>₹{totalAmount.toFixed(2)}</span>
           </div>
           <div className="flex justify-between font-bold">
-            <span>Total Paid:</span>
+            <span>Received Amount:</span>
             <span>₹{receivedAmount.toFixed(2)}</span>
           </div>
-          <div className="flex justify-between font-black">
-            <span>Balance Due:</span>
-            <span>₹{balanceDue.toFixed(2)}</span>
+          {balanceDue > 0.01 && (
+            <div className="flex justify-between font-black">
+              <span>Balance Due:</span>
+              <span>₹{balanceDue.toFixed(2)}</span>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <span>Payment Status:</span>
+            <span className="font-bold">{isSettled ? 'Paid' : (receivedAmount > 0 ? 'Partial' : 'Pending')}{order.paymentMode ? ` (${order.paymentMode})` : ''}</span>
           </div>
         </div>
 
-        {/* Installments */}
-        {order.payments && order.payments.length > 0 && (
-          <div className="text-[9px] space-y-0.5 border-b border-dashed border-black pb-2">
-            <p className="font-bold uppercase">Installments Recorded:</p>
-            {order.payments.map((p, idx) => (
-              <div key={idx} className="flex justify-between">
-                <span>#{idx + 1} {p.mode} ({p.paidAt ? new Date(p.paidAt).toLocaleDateString() : ''})</span>
-                <span className="font-bold">₹{Number(p.amount).toFixed(2)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        {/* 4. Inclusive of all taxes CGST & SGST, and Total Tax in Grand Total */}
+        {(() => {
+          const cgstPct = order.cgstPercent ?? 2.5;
+          const sgstPct = order.sgstPercent ?? 2.5;
+          let cgstVal = order.cgstAmount ?? 0;
+          let sgstVal = order.sgstAmount ?? 0;
+          let totalTax = (order.tax && order.tax > 0) ? order.tax : (cgstVal + sgstVal);
 
-        {/* Footer */}
+          if (cgstVal === 0 && sgstVal === 0 && totalTax > 0) {
+            cgstVal = totalTax / 2;
+            sgstVal = totalTax / 2;
+          }
+          if (totalTax === 0 && totalAmount > 0) {
+            const base = totalAmount / (1 + (cgstPct + sgstPct) / 100);
+            totalTax = totalAmount - base;
+            cgstVal = totalTax / 2;
+            sgstVal = totalTax / 2;
+          }
+
+          return (
+            <div className="pt-1.5 space-y-0.5 text-center border-b border-dashed border-black pb-2">
+              <p className="text-[10px] font-bold uppercase">Inclusive of all taxes</p>
+              <div className="flex justify-between text-[10px]">
+                <span>CGST ({cgstPct}%):</span>
+                <span className="font-bold">₹{cgstVal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-[10px]">
+                <span>SGST ({sgstPct}%):</span>
+                <span className="font-bold">₹{sgstVal.toFixed(2)}</span>
+              </div>
+              <p className="text-[10px] font-bold pt-1 border-t border-dashed border-black">
+                Total Tax in Grand Total: ₹{totalTax.toFixed(2)}
+              </p>
+            </div>
+          );
+        })()}
+
+        {/* 5. Clean Footer */}
         <div className="text-center text-[9px] pt-1">
           <p>{businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets!'}</p>
           <p>Visit Again!</p>

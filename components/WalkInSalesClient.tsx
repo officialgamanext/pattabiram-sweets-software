@@ -468,99 +468,114 @@ export default function WalkInSalesClient() {
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             {/* Thermal Receipt Content */}
             <div id="receipt-print-area" className="p-4 bg-white font-mono text-slate-900 text-xs space-y-2 border border-slate-200 rounded-lg">
-              <div className="text-center border-b border-slate-200 pb-2">
+              {/* 1. Company Details (All Center Aligned) */}
+              <div className="text-center border-b border-dashed border-slate-300 pb-2">
                 <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wide truncate">{businessSettings.businessName || 'Pattabiram Sweets'}</h2>
                 {businessSettings.tagline && <p className="text-[10px] text-slate-500 italic">{businessSettings.tagline}</p>}
                 <p className="text-[10px] text-slate-500">{formatStoreAddress(businessSettings)}</p>
                 <p className="text-[10px] text-slate-500">Ph: {formatStorePhone(businessSettings)}</p>
                 {businessSettings.gstNumber && <p className="text-[10px] font-semibold text-slate-700">GSTIN: {businessSettings.gstNumber}</p>}
                 {businessSettings.fssaiNumber && <p className="text-[9px] text-slate-500">FSSAI: {businessSettings.fssaiNumber}</p>}
-              </div>
-
-              <div className="text-[10px] space-y-0.5 border-b border-slate-200 pb-1.5">
-                <div className="flex justify-between">
-                  <span>Bill No: {activeOrderModal.orderId}</span>
+                <div className="mt-1 pt-1 border-t border-dashed border-slate-300 text-[10px] text-slate-600">
+                  Bill No: {activeOrderModal.orderId} &bull; {new Date().toLocaleDateString('en-IN')}
                 </div>
-                <div>Customer: {activeOrderModal.customerName}</div>
-                <div>Payment Mode: {activeOrderModal.paymentMode}</div>
               </div>
 
-              {/* Items List */}
-              <div className="divide-y divide-slate-100 text-[10px] py-1">
+              {/* 2. Selected Items */}
+              <div className="divide-y divide-slate-100 text-[10px] py-1 border-b border-dashed border-slate-300">
+                <div className="flex justify-between font-bold pb-1 text-slate-600">
+                  <span className="w-1/2">Item</span>
+                  <span className="w-1/4 text-center">Qty</span>
+                  <span className="w-1/4 text-right">Total</span>
+                </div>
                 {activeOrderModal.items?.map((item, idx) => (
-                  <div key={idx} className="py-1 flex justify-between">
-                    <div>
-                      <div>{item.name}</div>
-                      <div className="text-slate-500">
-                        {item.quantity} {item.unit} x ₹{item.price}
-                      </div>
+                  <div key={idx} className="py-1">
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-slate-900">{item.name}</span>
+                      <span className="font-bold">₹{item.amount}</span>
                     </div>
-                    <div className="font-bold">₹{item.amount}</div>
+                    <div className="text-[9px] text-slate-500">
+                      {item.quantity} {item.unit} x ₹{item.price}
+                    </div>
                   </div>
                 ))}
               </div>
 
-              <div className="border-t border-slate-300 pt-2 text-[11px] font-bold space-y-1">
-                {(() => {
-                  const netAmount = Math.max(0, (activeOrderModal.subtotal || activeOrderModal.totalAmount) - (activeOrderModal.discount || 0));
-                  const taxCalc = (activeOrderModal.cgstAmount !== undefined && activeOrderModal.sgstAmount !== undefined && activeOrderModal.taxType)
-                    ? {
-                        taxType: activeOrderModal.taxType,
-                        taxableAmount: activeOrderModal.taxableAmount ?? (activeOrderModal.taxType === 'inclusive' ? Math.round((activeOrderModal.totalAmount - (activeOrderModal.tax || (activeOrderModal.cgstAmount + activeOrderModal.sgstAmount))) * 100) / 100 : activeOrderModal.totalAmount),
-                        cgstPercent: activeOrderModal.cgstPercent ?? 2.5,
-                        sgstPercent: activeOrderModal.sgstPercent ?? 2.5,
-                        cgstAmount: activeOrderModal.cgstPercent === activeOrderModal.sgstPercent ? activeOrderModal.cgstAmount : activeOrderModal.cgstAmount,
-                        sgstAmount: activeOrderModal.cgstPercent === activeOrderModal.sgstPercent ? activeOrderModal.cgstAmount : activeOrderModal.sgstAmount,
-                        totalTax: activeOrderModal.tax ?? (activeOrderModal.cgstAmount + activeOrderModal.sgstAmount),
-                      }
-                    : calculateTax(netAmount, businessSettings);
+              {/* 3. Sub Total, Discount, Grand Total, Received Amount, Payment Status */}
+              {(() => {
+                const totalAmt = parseFloat(String(activeOrderModal.totalAmount || 0));
+                const subtotalVal = activeOrderModal.taxableAmount ?? (activeOrderModal.subtotal || totalAmt);
+                const discountVal = parseFloat(String(activeOrderModal.discount || 0));
 
-                  const isInclusive = taxCalc.taxType === 'inclusive';
-                  const displaySubtotal = isInclusive ? taxCalc.taxableAmount : (activeOrderModal.subtotal || activeOrderModal.totalAmount);
-
-                  return (
-                    <>
-                      <div className="flex justify-between">
-                        <span>{isInclusive ? 'Subtotal (Base Price):' : 'Subtotal:'}</span>
-                        <span>₹{displaySubtotal.toFixed(2)}</span>
+                return (
+                  <div className="py-1.5 text-[11px] font-bold space-y-1 border-b border-dashed border-slate-300">
+                    <div className="flex justify-between font-normal text-slate-700">
+                      <span>Sub Total:</span>
+                      <span>₹{Number(subtotalVal).toFixed(2)}</span>
+                    </div>
+                    {discountVal > 0 && (
+                      <div className="flex justify-between text-emerald-700 font-normal">
+                        <span>Discount:</span>
+                        <span>-₹{discountVal.toFixed(2)}</span>
                       </div>
+                    )}
+                    <div className="flex justify-between text-xs border-t border-slate-200 pt-1 text-slate-900 font-black">
+                      <span>GRAND TOTAL:</span>
+                      <span>₹{totalAmt.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-emerald-800">
+                      <span>Received Amount:</span>
+                      <span>₹{totalAmt.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-700 font-semibold text-[10px]">
+                      <span>Payment Status:</span>
+                      <span>Paid{activeOrderModal.paymentMode ? ` (${activeOrderModal.paymentMode})` : ''}</span>
+                    </div>
+                  </div>
+                );
+              })()}
 
-                      {taxCalc.totalTax > 0 && (
-                        taxCalc.taxType === 'exclusive' ? (
-                          <>
-                            <div className="flex justify-between text-emerald-800">
-                              <span>CGST ({taxCalc.cgstPercent}%):</span>
-                              <span>+₹{taxCalc.cgstAmount.toFixed(2)}</span>
-                            </div>
-                            <div className="flex justify-between text-emerald-800">
-                              <span>SGST ({taxCalc.sgstPercent}%):</span>
-                              <span>+₹{taxCalc.sgstAmount.toFixed(2)}</span>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className="flex justify-between text-slate-500 font-normal">
-                              <span>CGST ({taxCalc.cgstPercent}%):</span>
-                              <span>₹{taxCalc.cgstAmount.toFixed(2)}</span>
-                            </div>
-                            <div className="flex justify-between text-slate-500 font-normal">
-                              <span>SGST ({taxCalc.sgstPercent}%):</span>
-                              <span>₹{taxCalc.sgstAmount.toFixed(2)}</span>
-                            </div>
-                          </>
-                        )
-                      )}
-                    </>
-                  );
-                })()}
-                <div className="flex justify-between text-xs border-t border-slate-200 pt-1 text-slate-900">
-                  <span>TOTAL PAID:</span>
-                  <span>₹{activeOrderModal.totalAmount}</span>
-                </div>
-              </div>
+              {/* 4. Tax Breakdown: Inclusive of all taxes CGST & SGST, and Total Tax in Grand Total */}
+              {(() => {
+                const totalAmt = parseFloat(String(activeOrderModal.totalAmount || 0));
+                const cgstPct = activeOrderModal.cgstPercent ?? 2.5;
+                const sgstPct = activeOrderModal.sgstPercent ?? 2.5;
+                let cgstVal = activeOrderModal.cgstAmount ?? 0;
+                let sgstVal = activeOrderModal.sgstAmount ?? 0;
+                let totalTax = (activeOrderModal.tax && activeOrderModal.tax > 0) ? activeOrderModal.tax : (cgstVal + sgstVal);
+
+                if (cgstVal === 0 && sgstVal === 0 && totalTax > 0) {
+                  cgstVal = totalTax / 2;
+                  sgstVal = totalTax / 2;
+                }
+                if (totalTax === 0 && totalAmt > 0) {
+                  const base = totalAmt / (1 + (cgstPct + sgstPct) / 100);
+                  totalTax = totalAmt - base;
+                  cgstVal = totalTax / 2;
+                  sgstVal = totalTax / 2;
+                }
+
+                return (
+                  <div className="pt-1 space-y-0.5 text-center">
+                    <p className="text-[10px] font-bold text-slate-600 uppercase">Inclusive of all taxes</p>
+                    <div className="flex justify-between text-[10px] text-slate-700">
+                      <span>CGST ({cgstPct}%):</span>
+                      <span className="font-bold">₹{cgstVal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-[10px] text-slate-700">
+                      <span>SGST ({sgstPct}%):</span>
+                      <span className="font-bold">₹{sgstVal.toFixed(2)}</span>
+                    </div>
+                    <p className="text-[10px] font-bold text-slate-800 pt-1 border-t border-dashed border-slate-200">
+                      Total Tax in Grand Total: ₹{totalTax.toFixed(2)}
+                    </p>
+                  </div>
+                );
+              })()}
 
               <div className="text-center text-[9px] text-slate-500 pt-2 border-t border-slate-200">
-                {businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!'}
+                <p>{businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets!'}</p>
+                <p>Visit Again!</p>
               </div>
             </div>
 

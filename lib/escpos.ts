@@ -436,13 +436,10 @@ export function generateReceiptEscPos(
       hour12: true,
     });
 
-  // 1. STORE HEADER
+  // 1. STORE HEADER (ALL CENTER ALIGNED)
   builder.init().bold(true);
 
-  const storeName = data.storeName || 'PATTABIRAM SWEETS';
-  // Use doubleHeight (single-width, double-height) so the store title is prominent and bold,
-  // but with standard 1x character width so it cleanly fits on ONE single line without wrapping.
-  // For extra-long business names, use standard bold to guarantee single-line fit.
+  const storeName = cleanAscii(data.storeName || 'PATTABIRAM SWEETS');
   const maxDoubleHeightLength = is2Inch ? 24 : 36;
   if (storeName.length <= maxDoubleHeightLength) {
     builder.doubleHeight(true).textLineCentered(storeName).doubleHeight(false);
@@ -453,199 +450,39 @@ export function generateReceiptEscPos(
   builder.bold(false);
 
   if (data.storeTagline) {
-    builder.textLineCentered(data.storeTagline);
+    builder.textLineCentered(cleanAscii(data.storeTagline));
   }
   if (data.storeAddress) {
-    builder.textLineCentered(data.storeAddress);
+    builder.textLineCentered(cleanAscii(data.storeAddress));
   }
   if (data.storePhone) {
-    builder.textLineCentered(`Ph: ${data.storePhone}`);
-  }
-  if (data.storeEmail) {
-    builder.textLineCentered(`Email: ${data.storeEmail}`);
+    builder.textLineCentered(cleanAscii(`Ph: ${data.storePhone}`));
   }
   if (data.storeGst) {
-    builder.textLineCentered(`GSTIN: ${data.storeGst}`);
+    builder.textLineCentered(cleanAscii(`GSTIN: ${data.storeGst}`));
   }
   if (data.storeFssai) {
-    builder.textLineCentered(`FSSAI: ${data.storeFssai}`);
-  }
-  if (data.storeWebsite) {
-    builder.textLineCentered(`Web: ${data.storeWebsite}`);
+    builder.textLineCentered(cleanAscii(`FSSAI: ${data.storeFssai}`));
   }
 
-  // 2. BILL / ORDER METADATA
-  builder.drawLine('=').alignLeft();
-
-  builder.bold(true).row2(`Bill: ${data.billNo}`, `${dateStr}`).bold(false);
-  builder.row2(`Time: ${timeStr}`, `Type: ${data.orderType || 'Walk-in POS'}`);
-
-  // Customer Information
-  if (data.customerName || data.customerPhone) {
-    const custName = data.customerName || 'Walk-in Customer';
-    const custPhone = data.customerPhone && data.customerPhone !== '-' ? ` (${data.customerPhone})` : '';
-    builder.textLineWrapped(`Customer: ${custName}${custPhone}`);
-  }
-  if (data.customerEmail) {
-    builder.textLineWrapped(`Email: ${data.customerEmail}`);
-  }
-  if (data.customerAddress) {
-    builder.textLineWrapped(`Customer Addr: ${data.customerAddress}`);
-  }
-
-  // Delivery & Schedule Information (for orders)
-  if (data.deliveryDate || data.slot || data.deliveryTime) {
-    const dDate = data.deliveryDate ? `Delivery: ${data.deliveryDate}` : '';
-    const sTime = data.slot ? `Slot: ${data.slot}` : (data.deliveryTime ? `Time: ${data.deliveryTime}` : '');
-    if (dDate && sTime) {
-      builder.row2(dDate, sTime);
-    } else if (dDate || sTime) {
-      builder.textLine(dDate || sTime);
-    }
-  }
-  if (data.deliveryAddress) {
-    builder.textLineWrapped(`Delivery Addr: ${data.deliveryAddress}`);
-  }
-
-  // Payment Mode & Staff
-  const payStr = `Pay: ${data.paymentMode || 'Cash'}${data.paymentStatus ? ` (${data.paymentStatus})` : ''}`;
-  const staffStr = data.cashierName ? `Staff: ${data.cashierName}` : '';
-  if (staffStr) {
-    builder.row2(payStr, staffStr);
-  } else {
-    builder.textLine(payStr);
-  }
-
-  // Split payment breakdown if present
-  if (data.splitCash !== undefined || data.splitUpi !== undefined) {
-    const sCash = (data.splitCash || 0).toFixed(2);
-    const sUpi = (data.splitUpi || 0).toFixed(2);
-    builder.row2('Split Details:', `Cash: Rs.${sCash} | UPI: Rs.${sUpi}`);
-  }
-
-  // Order Status if not completed
-  if (data.orderStatus && data.orderStatus !== 'Delivered' && data.orderStatus !== 'Completed') {
-    builder.row2('Order Status:', data.orderStatus);
-  }
-
-  // 3. CUSTOM BOX ORDER DETAILS (if customised)
-  if (data.isCustomisation || data.customisationDetails) {
-    builder.drawLine('-');
-    builder.bold(true).textLine('CUSTOM BOX PACKING DETAILS:').bold(false);
-    const cd = data.customisationDetails;
-    if (cd?.noOfBoxes) {
-      builder.row2('Boxes Count:', `${cd.noOfBoxes} Box(es) @ Rs.${(cd.boxPrice || 0).toFixed(2)}`);
-    }
-    if (cd?.boxType) {
-      builder.row2('Box Type:', cd.boxType);
-    }
-    if (cd?.selectedSweets && cd.selectedSweets.length > 0) {
-      cd.selectedSweets.forEach((s) => {
-        const sName = s.itemName || s.name || 'Sweet';
-        const sQty = s.count ? `${s.count} pcs` : (s.weight ? `${s.weight} ${s.unit || 'g'}` : '');
-        builder.textLine(`  - ${sName}${sQty ? ` (${sQty})` : ''}`);
-        const mfg = s.manufacturingDescription || s.note;
-        if (mfg && mfg.trim()) {
-          const cleanMfg = mfg.trim();
-          const displayMfg = cleanMfg.toLowerCase().startsWith('mfg') ? cleanMfg : `Mfg Note: ${cleanMfg}`;
-          builder.textLineWrapped(`    [${displayMfg}]`, 4);
-        }
-      });
-    }
-    if (cd?.hasShrink) {
-      builder.row2('Shrink Wrap:', cd.shrinkType ? `${cd.shrinkType} (+Rs.${(cd.shrinkPrice || 0).toFixed(2)})` : `+Rs.${(cd.shrinkPrice || 0).toFixed(2)}`);
-    }
-    if (cd?.hasSticker) {
-      builder.row2('Sticker / Label:', cd.stickerType ? `${cd.stickerType} (+Rs.${(cd.stickerPrice || 0).toFixed(2)})` : `+Rs.${(cd.stickerPrice || 0).toFixed(2)}`);
-    }
-  }
-
-  // 4. ITEM TABLE HEADER
+  // Bill & Date on clean divider
+  builder.drawLine('-');
+  builder.textLineCentered(`Bill: ${cleanAscii(data.billNo)}  |  ${dateStr} ${timeStr}`);
   builder.drawLine('-');
 
-  const renderItemNotes = (item: ReceiptItem) => {
-    const isFestival = Boolean(
-      item.isFestivalBox ||
-      item.festivalBoxDetails ||
-      (item.manufacturingDescription && item.manufacturingDescription.includes('[Festival Box:'))
-    );
-
-    if (isFestival) {
-      builder.bold(true).textLine('  Box Sweets Included:').bold(false);
-      const fbd = item.festivalBoxDetails;
-      if (fbd?.itemsBreakdown && Array.isArray(fbd.itemsBreakdown) && fbd.itemsBreakdown.length > 0) {
-        fbd.itemsBreakdown.forEach((sb: any) => {
-          const sName = cleanAscii(sb.itemName || sb.name || 'Sweet');
-          const pcs = sb.piecesCount ? `${sb.piecesCount} pcs` : (sb.totalPieces ? `${sb.totalPieces} pcs` : '');
-          builder.textLine(`    - ${sName}${pcs ? `: ${pcs}` : ''}`);
-        });
-      } else if (item.manufacturingDescription && item.manufacturingDescription.includes('[Festival Box:')) {
-        const contentAfterTag = item.manufacturingDescription.replace(/\[Festival Box:[^\]]*\]/i, '').trim();
-        const parts = contentAfterTag.split(',').map((s) => s.trim()).filter(Boolean);
-        parts.forEach((p) => {
-          const cleanPart = cleanAscii(p).replace(/\s*\([0-9.]+\s*KG\)/i, '');
-          builder.textLine(`    - ${cleanPart}`);
-        });
-      }
-
-      // Add-ons
-      const packagingLines: string[] = [];
-      if (fbd?.hasBoxPrice && fbd.boxPrice > 0) {
-        packagingLines.push(`Box Cost: Rs.${Number(fbd.boxPrice).toFixed(2)}/box`);
-      }
-      if (fbd?.hasSticker) {
-        packagingLines.push(`Custom Sticker: Rs.${Number(fbd.stickerPrice || 0).toFixed(2)}/box`);
-      }
-      if (fbd?.hasShrink) {
-        packagingLines.push(`Shrink Wrap: Rs.${Number(fbd.shrinkPrice || 0).toFixed(2)}/box`);
-      }
-
-      if (packagingLines.length === 0 && item.packingDescription) {
-        const cleanPck = cleanAscii(item.packingDescription);
-        const pckParts = cleanPck.split(/[-•]/).map((s) => s.trim()).filter(Boolean);
-        pckParts.forEach((part) => {
-          packagingLines.push(part);
-        });
-      }
-
-      if (packagingLines.length > 0) {
-        builder.bold(true).textLine('  Packaging & Add-ons:').bold(false);
-        packagingLines.forEach((line) => {
-          builder.textLine(`    + ${line}`);
-        });
-      }
-    } else {
-      const rawMfg = item.manufacturingDescription || item.note;
-      if (rawMfg && rawMfg.trim()) {
-        const cleanMfg = cleanAscii(rawMfg.trim());
-        const displayMfg = cleanMfg.toLowerCase().startsWith('mfg') ? cleanMfg : `Mfg Note: ${cleanMfg}`;
-        builder.textLineWrapped(`  [${displayMfg}]`, 2);
-      }
-      if (item.packingDescription && item.packingDescription.trim()) {
-        const cleanPck = cleanAscii(item.packingDescription.trim());
-        const displayPck =
-          cleanPck.toLowerCase().startsWith('pck') || cleanPck.toLowerCase().startsWith('pack')
-            ? cleanPck
-            : `Packing: ${cleanPck}`;
-        builder.textLineWrapped(`  [${displayPck}]`, 2);
-      }
-    }
-  };
-
+  // 2. SELECTED ITEMS
   if (is2Inch) {
     // 2-inch Table Header: 2-line layout
     builder.bold(true).row2('ITEM / QTY & RATE', 'TOTAL').bold(false).drawLine('-');
 
-    // Line items in 2-line layout
     data.items.forEach((item) => {
       const cleanName = cleanAscii(item.name);
       builder.textLineWrapped(cleanName);
-      const unitStr = item.unit ? ` ${item.unit}` : '';
+      const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
       const priceStr = item.price > 0 ? ` @ Rs.${item.price.toFixed(2)}` : '';
       const qtyLine = `  ${item.qty}${unitStr}${priceStr}`;
       const totalStr = `Rs.${item.total.toFixed(2)}`;
       builder.row2(qtyLine, totalStr);
-      renderItemNotes(item);
     });
   } else {
     // 3-inch (80mm) Table Header: 4-column layout (22 + 8 + 8 + 10 = 48 columns)
@@ -658,7 +495,7 @@ export function generateReceiptEscPos(
 
     data.items.forEach((item) => {
       const cleanName = cleanAscii(item.name);
-      const unitStr = item.unit ? ` ${item.unit}` : '';
+      const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
       const qtyText = `${item.qty}${unitStr}`;
       const rateText = item.price > 0 ? item.price.toFixed(2) : '—';
       const totalText = item.total.toFixed(2);
@@ -667,7 +504,6 @@ export function generateReceiptEscPos(
       const colR = rateText.padStart(8).substring(0, 8);
       const colT = totalText.padStart(10).substring(0, 10);
 
-      // If name is long, print on first line, then aligned values
       if (cleanName.length > 22) {
         builder.textLine(cleanName);
         const padSpace = ' '.repeat(22);
@@ -676,124 +512,74 @@ export function generateReceiptEscPos(
         const colN = cleanName.padEnd(22).substring(0, 22);
         builder.textLine(`${colN}${colQ}${colR}${colT}`);
       }
-      renderItemNotes(item);
     });
   }
 
-  // 5. TOTALS & CHARGES BREAKDOWN
+  // 3. BELOW ITEMS: SUB TOTAL, DISCOUNT, GRAND TOTAL, RECEIVED AMOUNT, PAYMENT STATUS
   builder.drawLine('-');
 
-  if (data.taxType === 'inclusive') {
-    const baseSubtotal = data.taxableAmount && data.taxableAmount > 0 ? data.taxableAmount : data.subtotal;
-    builder.row2('Sub Total (Base):', `Rs.${baseSubtotal.toFixed(2)}`);
-  } else {
-    builder.row2('Sub Total:', `Rs.${data.subtotal.toFixed(2)}`);
-  }
-
-  if (data.boxCharges && data.boxCharges > 0) {
-    const boxLbl = data.boxDetails ? `Box Charges (${data.boxDetails}):` : 'Box Charges:';
-    builder.row2(boxLbl, `+Rs.${data.boxCharges.toFixed(2)}`);
-  }
-
-  if (data.stickerCharges && data.stickerCharges > 0) {
-    builder.row2('Sticker Charges:', `+Rs.${data.stickerCharges.toFixed(2)}`);
-  }
-
-  if (data.shrinkCharges && data.shrinkCharges > 0) {
-    builder.row2('Shrink Charges:', `+Rs.${data.shrinkCharges.toFixed(2)}`);
-  }
-
-  if (data.packetCharges && data.packetCharges > 0) {
-    builder.row2('Packet Charges:', `+Rs.${data.packetCharges.toFixed(2)}`);
-  }
-
-  if (data.packingCharges && data.packingCharges > 0) {
-    builder.row2('Packing Charges:', `+Rs.${data.packingCharges.toFixed(2)}`);
-  }
-
-  if (data.additionalCharges && data.additionalCharges > 0) {
-    builder.row2('Additional Charges:', `+Rs.${data.additionalCharges.toFixed(2)}`);
-  }
-
-  if (data.transportCharges && data.transportCharges > 0) {
-    builder.row2('Transport Charges:', `+Rs.${data.transportCharges.toFixed(2)}`);
-  }
+  const subtotalVal = data.taxableAmount && data.taxableAmount > 0
+    ? data.taxableAmount
+    : (data.subtotal > 0 ? data.subtotal : data.grandTotal);
+  builder.row2('Sub Total:', `Rs.${subtotalVal.toFixed(2)}`);
 
   if (data.discount && data.discount > 0) {
     builder.row2('Discount:', `-Rs.${data.discount.toFixed(2)}`);
   }
 
-  if (data.tax && data.tax > 0) {
-    const cPct = data.cgstPercent !== undefined ? data.cgstPercent : 2.5;
-    const sPct = data.sgstPercent !== undefined ? data.sgstPercent : 2.5;
-    const isExcl = data.taxType === 'exclusive';
-    const sign = isExcl ? '+Rs.' : 'Rs.';
-    const suffix = isExcl ? '' : ' (Incl)';
+  builder.bold(true);
+  builder.doubleHeight(true).row2('Grand Total:', `Rs.${data.grandTotal.toFixed(2)}`).doubleHeight(false);
+  builder.bold(false);
 
-    if (data.cgstAmount !== undefined && data.sgstAmount !== undefined) {
-      const cgstVal = cPct === sPct ? data.cgstAmount : data.cgstAmount;
-      const sgstVal = cPct === sPct ? data.cgstAmount : data.sgstAmount;
-      builder.row2(`CGST (${cPct}%)${suffix}:`, `${sign}${cgstVal.toFixed(2)}`);
-      builder.row2(`SGST (${sPct}%)${suffix}:`, `${sign}${sgstVal.toFixed(2)}`);
-    } else {
-      const label = isExcl ? `Tax / GST (${(cPct + sPct).toFixed(1)}%):` : `GST Included (${(cPct + sPct).toFixed(1)}%):`;
-      builder.row2(label, `${sign}${data.tax.toFixed(2)}`);
-    }
+  const receivedVal = data.receivedAmount !== undefined
+    ? data.receivedAmount
+    : (data.advanceAmount !== undefined ? data.advanceAmount : data.grandTotal);
+  builder.row2('Received Amount:', `Rs.${receivedVal.toFixed(2)}`);
+
+  const balanceVal = data.balanceAmount !== undefined
+    ? data.balanceAmount
+    : Math.max(0, data.grandTotal - receivedVal);
+  if (balanceVal > 0.01) {
+    builder.bold(true).row2('Balance Due:', `Rs.${balanceVal.toFixed(2)}`).bold(false);
   }
 
-  if (data.roundOff !== undefined && data.roundOff !== 0) {
-    const rPrefix = data.roundOff > 0 ? '+Rs.' : '-Rs.';
-    builder.row2('Round Off:', `${rPrefix}${Math.abs(data.roundOff).toFixed(2)}`);
+  const statusStr = data.paymentStatus
+    ? data.paymentStatus
+    : (balanceVal <= 0.01 && receivedVal > 0 ? 'Paid' : (receivedVal > 0 ? 'Partial' : 'Pending'));
+  const payModeStr = data.paymentMode ? ` (${data.paymentMode})` : '';
+  builder.row2('Payment Status:', `${statusStr}${payModeStr}`);
+
+  // 4. TAX BREAKDOWN: INCLUSIVE OF ALL TAXES CGST VALUE, SGST VALUE, AND TOTAL TAX IN GRAND TOTAL
+  builder.drawLine('-');
+
+  const cgstPct = data.cgstPercent !== undefined ? data.cgstPercent : 2.5;
+  const sgstPct = data.sgstPercent !== undefined ? data.sgstPercent : 2.5;
+  let cgstVal = data.cgstAmount ?? 0;
+  let sgstVal = data.sgstAmount ?? 0;
+  let totalTax = (data.tax && data.tax > 0) ? data.tax : (cgstVal + sgstVal);
+
+  if (cgstVal === 0 && sgstVal === 0 && totalTax > 0) {
+    cgstVal = totalTax / 2;
+    sgstVal = totalTax / 2;
   }
 
-  // 6. GRAND NET AMOUNT
-  builder.drawLine('=').bold(true);
-
-  if (is2Inch) {
-    builder.doubleHeight(true).row2('NET AMOUNT:', `Rs.${data.grandTotal.toFixed(2)}`).doubleHeight(false);
-  } else {
-    builder.doubleHeight(true).row2('NET AMOUNT:', `Rs.${data.grandTotal.toFixed(2)}`).doubleHeight(false);
+  if (totalTax === 0 && data.grandTotal > 0) {
+    const baseAmount = data.grandTotal / (1 + (cgstPct + sgstPct) / 100);
+    totalTax = data.grandTotal - baseAmount;
+    cgstVal = totalTax / 2;
+    sgstVal = totalTax / 2;
   }
 
-  builder.bold(false).drawLine('=');
+  builder.textLineCentered('Inclusive of all taxes:');
+  builder.row2(`CGST (${cgstPct}%):`, `Rs.${cgstVal.toFixed(2)}`);
+  builder.row2(`SGST (${sgstPct}%):`, `Rs.${sgstVal.toFixed(2)}`);
+  builder.bold(true).textLineCentered(`Total Tax in Grand Total: Rs.${totalTax.toFixed(2)}`).bold(false);
 
-  // 7. PAYMENT, CASH TENDERED, CHANGE, CREDIT DUE BREAKDOWN
-  if (data.receivedAmount !== undefined) {
-    builder.row2('Total Paid / Received:', `Rs.${data.receivedAmount.toFixed(2)}`);
-  }
-
-  if (data.cashGiven && data.cashGiven > 0) {
-    builder.row2('Cash Tendered:', `Rs.${data.cashGiven.toFixed(2)}`);
-  }
-
-  if (data.balanceReturn && data.balanceReturn > 0) {
-    builder.bold(true).row2('Change Returned:', `Rs.${data.balanceReturn.toFixed(2)}`).bold(false);
-  }
-
-  if (data.advanceAmount && data.advanceAmount > 0) {
-    builder.row2('Advance Paid:', `Rs.${data.advanceAmount.toFixed(2)}`);
-  }
-
-  if (data.balanceAmount && data.balanceAmount > 0) {
-    builder.bold(true).row2('BALANCE DUE ON DELIVERY:', `Rs.${data.balanceAmount.toFixed(2)}`).bold(false);
-  }
-
-  if (data.creditAmount && data.creditAmount > 0) {
-    builder.bold(true).row2('CREDIT / BALANCE DUE:', `Rs.${data.creditAmount.toFixed(2)}`).bold(false);
-  }
-
-  // 8. SPECIAL INSTRUCTIONS / REMARKS
-  if (data.remarks) {
-    builder.drawLine('-');
-    builder.bold(true).textLine('Special Instructions:').bold(false);
-    builder.textLineWrapped(data.remarks);
-  }
-
-  // 9. FOOTER
+  // 5. FOOTER
   builder.drawLine('-');
   builder
-    .textLineCentered(data.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!')
-    .textLineCentered('Please visit again')
+    .textLineCentered(cleanAscii(data.footerNote || 'Thank you for choosing Pattabiram Sweets!'))
+    .textLineCentered('Visit Again!')
     .feed(3)
     .cut();
 

@@ -5644,8 +5644,8 @@ export default function CreateOrderClient() {
                 id="receipt-print-area"
                 className="p-3.5 bg-white font-mono text-slate-900 text-xs space-y-2 border border-slate-200 rounded-xl shadow-2xs"
               >
-                {/* Store Branding */}
-                <div className="text-center border-b border-slate-200 pb-2">
+                {/* 1. Company Details (All Center Aligned) */}
+                <div className="text-center border-b border-dashed border-slate-300 pb-2">
                   <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wide truncate">
                     {businessSettings.businessName || 'Pattabiram Sweets'}
                   </h2>
@@ -5660,149 +5660,123 @@ export default function CreateOrderClient() {
                   {businessSettings.fssaiNumber && (
                     <p className="text-[9px] text-slate-500">FSSAI: {businessSettings.fssaiNumber}</p>
                   )}
-                </div>
-
-                {/* Order Information */}
-                <div className="text-[10px] space-y-0.5 border-b border-slate-200 pb-1.5">
-                  <div className="flex justify-between">
-                    <span className="font-bold">Bill No: {createdOrderForPrint.code}</span>
-                    <span className="text-slate-500">{createdOrderForPrint.orderDate}</span>
+                  <div className="mt-1 pt-1 border-t border-dashed border-slate-300 text-[10px] text-slate-600">
+                    Bill No: {createdOrderForPrint.code} &bull; {createdOrderForPrint.orderDate}
                   </div>
-                  <div>Customer: <span className="font-semibold">{createdOrderForPrint.customerName}</span></div>
-                  <div>Mobile: <span>{createdOrderForPrint.customerMobile}</span></div>
-                  <div>Delivery: <span>{createdOrderForPrint.expectedDeliveryDate || createdOrderForPrint.orderDate} ({createdOrderForPrint.deliveryTime || createdOrderForPrint.slot})</span></div>
-                  <div>Order Type: <span>{createdOrderForPrint.isCustomisation ? 'Custom Box Order' : 'Standard Order'}</span></div>
-                  <div>Payment Mode: <span className="font-semibold">{createdOrderForPrint.paymentMode}</span></div>
                 </div>
 
-                {/* Items List */}
-                <div className="divide-y divide-slate-100 text-[10px] py-1">
+                {/* 2. Selected Items */}
+                <div className="divide-y divide-slate-100 text-[10px] py-1 border-b border-dashed border-slate-300">
+                  <div className="flex justify-between font-bold pb-1 text-slate-600">
+                    <span className="w-1/2">Item</span>
+                    <span className="w-1/4 text-center">Qty</span>
+                    <span className="w-1/4 text-right">Total</span>
+                  </div>
                   {createdOrderForPrint.items?.map((item: any, idx: number) => {
                     const qty = parseFloat(item.quantity || item.qty || 1) || 1;
                     const price = parseFloat(item.unitPrice || item.price || 0) || 0;
                     const lineTotal = parseFloat(item.lineTotal || item.amount || 0) || (qty * price);
                     return (
-                      <div key={idx} className="py-1 flex justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-medium truncate">{item.itemName || item.name}</div>
-                          <div className="text-slate-500 text-[9px]">
-                            {qty} {item.unit || 'kg'} x ₹{price}
-                            {item.hasPacket && item.packetCharge ? ` (+₹${item.packetCharge} pkt)` : ''}
-                          </div>
-                          {item.manufacturingDescription && (
-                            <div className="text-[9px] text-amber-800 italic">Mfg: {item.manufacturingDescription}</div>
-                          )}
-                          {item.packingDescription && (
-                            <div className="text-[9px] text-purple-800 italic">Pack: {item.packingDescription}</div>
-                          )}
+                      <div key={idx} className="py-1">
+                        <div className="flex justify-between">
+                          <span className="font-semibold text-slate-900 truncate">{item.itemName || item.name}</span>
+                          <span className="font-bold">₹{lineTotal.toFixed(2)}</span>
                         </div>
-                        <div className="font-bold text-right flex-shrink-0">₹{lineTotal.toFixed(2)}</div>
+                        <div className="text-[9px] text-slate-500">
+                          {qty} {item.unit || 'kg'} x ₹{price.toFixed(2)}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Cost Breakdown */}
-                <div className="border-t border-slate-300 pt-2 text-[10px] space-y-1">
-                  <div className="flex justify-between">
-                    <span>Subtotal:</span>
-                    <span>₹{(createdOrderForPrint.subTotal || 0).toFixed(2)}</span>
-                  </div>
+                {/* 3. Sub Total, Discount, Grand Total, Received Amount, Balance Due, Payment Status */}
+                {(() => {
+                  const grandTotalVal = parseFloat(String(createdOrderForPrint.totalAmount || 0));
+                  const receivedVal = parseFloat(String(createdOrderForPrint.receivedAmount || 0));
+                  const balanceVal = createdOrderForPrint.balanceAmount !== undefined
+                    ? parseFloat(String(createdOrderForPrint.balanceAmount))
+                    : Math.max(0, grandTotalVal - receivedVal);
+                  const isPaid = balanceVal <= 0.01 && receivedVal > 0;
+                  const discountVal = parseFloat(String(createdOrderForPrint.discountAmount || 0));
 
-                  {createdOrderForPrint.discountAmount > 0 && (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>Discount:</span>
-                      <span>-₹{createdOrderForPrint.discountAmount.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.boxChargesTotal > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Box Charges:</span>
-                      <span>₹{createdOrderForPrint.boxChargesTotal.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.customPackingBoxesTotal > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Packing Boxes:</span>
-                      <span>₹{createdOrderForPrint.customPackingBoxesTotal.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.stickerChargesTotal > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Sticker Charges:</span>
-                      <span>₹{createdOrderForPrint.stickerChargesTotal.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.shrinkChargesTotal > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Shrink Charges:</span>
-                      <span>₹{createdOrderForPrint.shrinkChargesTotal.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.packetChargesTotal > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Packet Charges:</span>
-                      <span>₹{createdOrderForPrint.packetChargesTotal.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.transportCharges > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Transport Charges:</span>
-                      <span>₹{createdOrderForPrint.transportCharges.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.additionalCharges > 0 && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Additional Charges:</span>
-                      <span>₹{createdOrderForPrint.additionalCharges.toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  {createdOrderForPrint.tax > 0 && (
-                    <>
-                      <div className="flex justify-between text-slate-600">
-                        <span>CGST ({createdOrderForPrint.cgstPercent || 2.5}%):</span>
-                        <span>₹{(createdOrderForPrint.cgstAmount || 0).toFixed(2)}</span>
+                  return (
+                    <div className="py-1.5 text-[10px] space-y-1 border-b border-dashed border-slate-300">
+                      <div className="flex justify-between">
+                        <span>Sub Total:</span>
+                        <span>₹{(createdOrderForPrint.subTotal || grandTotalVal).toFixed(2)}</span>
                       </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>SGST ({createdOrderForPrint.sgstPercent || 2.5}%):</span>
-                        <span>₹{(createdOrderForPrint.sgstAmount || 0).toFixed(2)}</span>
+                      {discountVal > 0 && (
+                        <div className="flex justify-between text-emerald-700">
+                          <span>Discount:</span>
+                          <span>-₹{discountVal.toFixed(2)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-xs font-black border-t border-slate-200 pt-1 text-slate-900">
+                        <span>GRAND TOTAL:</span>
+                        <span>₹{grandTotalVal.toFixed(2)}</span>
                       </div>
-                    </>
-                  )}
-
-                  <div className="flex justify-between text-xs font-bold border-t border-slate-200 pt-1 text-slate-900">
-                    <span>GRAND TOTAL:</span>
-                    <span>₹{(createdOrderForPrint.totalAmount || 0).toFixed(2)}</span>
-                  </div>
-
-                  <div className="flex justify-between text-[11px] font-semibold text-emerald-700">
-                    <span>Received / Advance:</span>
-                    <span>₹{(createdOrderForPrint.receivedAmount || 0).toFixed(2)}</span>
-                  </div>
-
-                  {createdOrderForPrint.balanceAmount > 0 ? (
-                    <div className="flex justify-between text-[11px] font-semibold text-rose-700">
-                      <span>Balance Due:</span>
-                      <span>₹{(createdOrderForPrint.balanceAmount || 0).toFixed(2)}</span>
+                      <div className="flex justify-between font-bold text-emerald-800">
+                        <span>Received Amount:</span>
+                        <span>₹{receivedVal.toFixed(2)}</span>
+                      </div>
+                      {balanceVal > 0.01 && (
+                        <div className="flex justify-between font-black text-rose-700">
+                          <span>Balance Due:</span>
+                          <span>₹{balanceVal.toFixed(2)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-slate-700 font-semibold">
+                        <span>Payment Status:</span>
+                        <span>{isPaid ? 'Paid' : (receivedVal > 0 ? 'Partial' : 'Pending')}{createdOrderForPrint.paymentMode ? ` (${createdOrderForPrint.paymentMode})` : ''}</span>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="flex justify-between text-[10px] text-emerald-800 font-semibold">
-                      <span>Payment Status:</span>
-                      <span className="uppercase">PAID</span>
+                  );
+                })()}
+
+                {/* 4. Tax Breakdown: Inclusive of all taxes CGST & SGST, and Total Tax in Grand Total */}
+                {(() => {
+                  const grandTotalVal = parseFloat(String(createdOrderForPrint.totalAmount || 0));
+                  const cgstPct = createdOrderForPrint.cgstPercent || 2.5;
+                  const sgstPct = createdOrderForPrint.sgstPercent || 2.5;
+                  let cgstVal = parseFloat(String(createdOrderForPrint.cgstAmount || 0));
+                  let sgstVal = parseFloat(String(createdOrderForPrint.sgstAmount || 0));
+                  let totalTax = (createdOrderForPrint.tax && createdOrderForPrint.tax > 0)
+                    ? parseFloat(String(createdOrderForPrint.tax))
+                    : (cgstVal + sgstVal);
+
+                  if (cgstVal === 0 && sgstVal === 0 && totalTax > 0) {
+                    cgstVal = totalTax / 2;
+                    sgstVal = totalTax / 2;
+                  }
+                  if (totalTax === 0 && grandTotalVal > 0) {
+                    const base = grandTotalVal / (1 + (cgstPct + sgstPct) / 100);
+                    totalTax = grandTotalVal - base;
+                    cgstVal = totalTax / 2;
+                    sgstVal = totalTax / 2;
+                  }
+
+                  return (
+                    <div className="pt-1 space-y-0.5 text-center">
+                      <p className="text-[10px] font-bold text-slate-600 uppercase">Inclusive of all taxes</p>
+                      <div className="flex justify-between text-[10px] text-slate-700">
+                        <span>CGST ({cgstPct}%):</span>
+                        <span className="font-bold">₹{cgstVal.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-[10px] text-slate-700">
+                        <span>SGST ({sgstPct}%):</span>
+                        <span className="font-bold">₹{sgstVal.toFixed(2)}</span>
+                      </div>
+                      <p className="text-[10px] font-bold text-slate-800 pt-1 border-t border-dashed border-slate-200">
+                        Total Tax in Grand Total: ₹{totalTax.toFixed(2)}
+                      </p>
                     </div>
-                  )}
-                </div>
+                  );
+                })()}
 
                 <div className="text-center text-[9px] text-slate-500 pt-2 border-t border-slate-200">
-                  {businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!'}
+                  <p>{businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets!'}</p>
+                  <p>Visit Again!</p>
                 </div>
               </div>
             </div>

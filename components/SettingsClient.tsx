@@ -1598,28 +1598,35 @@ export default function SettingsClient() {
                 return (
                   <div className="space-y-1 text-[11px] py-1 border-b border-dashed border-slate-400">
                     <div className="flex justify-between text-slate-700">
-                      <span>{calc.taxType === 'inclusive' ? 'Taxable Amount:' : 'Sub Total:'}</span>
+                      <span>Sub Total:</span>
                       <span>₹{calc.taxableAmount.toFixed(2)}</span>
                     </div>
-                    {calc.totalTax > 0 && (
-                      <>
-                        <div className="flex justify-between text-slate-600 text-[10px]">
-                          <span>CGST ({calc.cgstPercent}%{calc.taxType === 'inclusive' ? ' Incl' : ''}):</span>
-                          <span>{calc.taxType === 'exclusive' ? '+' : ''}₹{calc.cgstAmount.toFixed(2)}</span>
-                        </div>
-                        <div className="flex justify-between text-slate-600 text-[10px]">
-                          <span>SGST ({calc.sgstPercent}%{calc.taxType === 'inclusive' ? ' Incl' : ''}):</span>
-                          <span>{calc.taxType === 'exclusive' ? '+' : ''}₹{calc.sgstAmount.toFixed(2)}</span>
-                        </div>
-                      </>
-                    )}
                     <div className="flex justify-between font-extrabold text-xs pt-1 border-t border-slate-200">
-                      <span>TOTAL AMOUNT</span>
+                      <span>GRAND TOTAL:</span>
+                      <span>₹{calc.finalAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-emerald-800 font-semibold text-[10px]">
+                      <span>Received Amount:</span>
                       <span>₹{calc.finalAmount.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-slate-600 text-[10px]">
-                      <span>PAYMENT MODE:</span>
-                      <span>UPI / CASH</span>
+                      <span>Payment Status:</span>
+                      <span>Paid (UPI / CASH)</span>
+                    </div>
+
+                    <div className="pt-1.5 space-y-0.5 text-center border-t border-dashed border-slate-300">
+                      <p className="text-[10px] font-bold text-slate-700 uppercase">Inclusive of all taxes</p>
+                      <div className="flex justify-between text-slate-600 text-[10px]">
+                        <span>CGST ({calc.cgstPercent}%):</span>
+                        <span>₹{calc.cgstAmount.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600 text-[10px]">
+                        <span>SGST ({calc.sgstPercent}%):</span>
+                        <span>₹{calc.sgstAmount.toFixed(2)}</span>
+                      </div>
+                      <p className="text-[10px] font-bold text-slate-800 pt-0.5 border-t border-dashed border-slate-200">
+                        Total Tax in Grand Total: ₹{calc.totalTax.toFixed(2)}
+                      </p>
                     </div>
                   </div>
                 );

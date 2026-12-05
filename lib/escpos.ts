@@ -476,15 +476,8 @@ export function generateReceiptEscPos(
   const custPhone = cleanAscii(data.customerPhone || '');
   const custEmail = cleanAscii(data.customerEmail || '');
   const custAddr = cleanAscii(data.customerAddress || data.deliveryAddress || '');
-  const deliveryParts = [
-    data.deliveryDate ? cleanAscii(data.deliveryDate) : '',
-    data.deliveryTime ? cleanAscii(data.deliveryTime) : '',
-    data.slot ? `(${cleanAscii(data.slot)})` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
 
-  if (custName || (custPhone && custPhone !== '-') || custEmail || custAddr || deliveryParts) {
+  if (custName || (custPhone && custPhone !== '-') || custEmail || custAddr) {
     builder.alignLeft();
     if (custName) {
       builder.bold(true).textLineWrapped(`Customer: ${custName}`).bold(false);
@@ -498,9 +491,6 @@ export function generateReceiptEscPos(
     if (custAddr) {
       builder.textLineWrapped(`Address: ${custAddr}`);
     }
-    if (deliveryParts) {
-      builder.textLineWrapped(`Delivery: ${deliveryParts}`);
-    }
     builder.drawLine('-');
   }
 
@@ -510,10 +500,7 @@ export function generateReceiptEscPos(
     builder.bold(true).row2('ITEM / QTY & RATE', 'TOTAL').bold(false).drawLine('-');
 
     data.items.forEach((item) => {
-      const fullItemName = item.variationLabel
-        ? `${item.name} (${item.variationLabel})`
-        : item.name;
-      const cleanName = cleanAscii(fullItemName);
+      const cleanName = cleanAscii(item.name);
       builder.textLineWrapped(cleanName);
       const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
       const priceStr = item.price > 0 ? ` @ Rs.${item.price.toFixed(2)}` : '';
@@ -531,10 +518,7 @@ export function generateReceiptEscPos(
     builder.textLine(`${hName}${hQty}${hRate}${hTotal}`).bold(false).drawLine('-');
 
     data.items.forEach((item) => {
-      const fullItemName = item.variationLabel
-        ? `${item.name} (${item.variationLabel})`
-        : item.name;
-      const cleanName = cleanAscii(fullItemName);
+      const cleanName = cleanAscii(item.name);
       const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
       const qtyText = `${item.qty}${unitStr}`;
       const rateText = item.price > 0 ? item.price.toFixed(2) : '—';

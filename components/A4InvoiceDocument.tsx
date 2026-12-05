@@ -206,9 +206,15 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
 
   const customerName = order.wholesalerName || order.customerName || 'Valued Customer';
   const companyName = order.companyName || '';
+  const customerType = order.customerType || '';
   const customerMobile = order.wholesalerMobile || order.customerMobile || order.customerPhone || '—';
-  const customerAddress = order.deliveryAddress || order.customerAddress || order.address || '';
+  const customerEmail = order.customerEmail || order.wholesalerEmail || '';
+  const billingAddress = order.customerAddress || order.address || '';
+  const deliveryAddress = order.deliveryAddress || order.customerAddress || order.address || '';
+  const customerAddress = deliveryAddress;
   const customerGstin = order.wholesalerGstin || order.gstin || order.gstNumber || '';
+  const orderStatus = order.orderStatus || order.status || '';
+  const manufacturingDate = formatDate(order.manufacturingDate);
 
   const isTransport = Boolean(order.isTransportRequired);
   const transportCharges = Number(order.transportCharges) || 0;
@@ -300,6 +306,10 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
       isFestivalBox: isFest,
       festivalBoxDetails: fbd,
       festivalBoxName: it.festivalBoxName || '',
+      hasPacket: Boolean(it.hasPacket),
+      packetCharge: Number(it.packetCharge || 0),
+      isCustomised: Boolean(it.isCustomised),
+      itemCustomisation: it.itemCustomisation || null,
       manufacturingDescription: it.manufacturingDescription || it.mfgDesc || '',
       packingDescription: it.packingDescription || it.pckDesc || '',
       notes: it.notes || it.note || '',
@@ -393,6 +403,11 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
                 Booking Date: <strong className="text-slate-800">{orderDate}</strong>
                 {orderTime ? <span className="text-slate-500 font-mono text-[10px] ml-1">({orderTime})</span> : null}
               </p>
+              {manufacturingDate && manufacturingDate !== '—' && manufacturingDate !== orderDate && (
+                <p>
+                  Mfg Date: <strong className="text-slate-800">{manufacturingDate}</strong>
+                </p>
+              )}
               {deliveryDate && (
                 <p>
                   Delivery Date: <strong className="text-slate-900 font-bold">{deliveryDate}</strong>
@@ -400,7 +415,12 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
               )}
               {(slot || deliveryTime) && (
                 <p>
-                  Delivery Slot: <strong className="text-slate-800">{slot || deliveryTime}</strong>
+                  Delivery Slot: <strong className="text-slate-800">{slot}{slot && deliveryTime ? ` (${deliveryTime})` : deliveryTime}</strong>
+                </p>
+              )}
+              {orderStatus && (
+                <p>
+                  Order Status: <strong className="text-[#02626D]">{orderStatus}</strong>
                 </p>
               )}
               {staffName && (
@@ -420,18 +440,28 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
             Billed To / Buyer:
           </span>
-          <p className="text-sm font-bold text-slate-900">{customerName}</p>
+          <p className="text-sm font-bold text-slate-900">
+            {customerName}
+            {customerType ? (
+              <span className="ml-1.5 text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 align-middle">
+                {customerType}
+              </span>
+            ) : null}
+          </p>
           {companyName && companyName !== customerName && (
             <p className="text-xs font-semibold text-slate-700">{companyName}</p>
           )}
           <p className="text-xs text-slate-600">Mobile: <strong className="text-slate-800 font-mono">{customerMobile}</strong></p>
+          {customerEmail && (
+            <p className="text-xs text-slate-600">Email: <strong className="text-slate-800">{customerEmail}</strong></p>
+          )}
           {customerGstin && (
             <p className="text-xs font-mono text-slate-800">
               GSTIN: <strong>{customerGstin}</strong>
             </p>
           )}
-          {customerAddress && !isTransport && (
-            <p className="text-xs text-slate-600 leading-tight">Address: {customerAddress}</p>
+          {billingAddress && (
+            <p className="text-xs text-slate-600 leading-tight">Address: {billingAddress}</p>
           )}
         </div>
 
@@ -529,8 +559,13 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
             </div>
           )}
 
-          {/* Packaging add-ons */}
+          {/* Packaging add-ons & Packing Boxes */}
           <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-amber-200/60 text-[9.5px]">
+            {Number(customisationDetails?.packingBoxesCount || 0) > 0 && (
+              <span className="bg-teal-50 text-teal-900 font-semibold px-2 py-0.5 rounded border border-teal-200">
+                📦 Packing Boxes: {customisationDetails.packingBoxesCount} × ₹{Number(customisationDetails.packingBoxPrice || 0).toFixed(2)} (+₹{Number(customisationDetails.packingBoxesTotal || 0).toFixed(2)})
+              </span>
+            )}
             {customisationDetails?.hasShrink && (
               <span className="bg-cyan-50 text-cyan-900 font-semibold px-2 py-0.5 rounded border border-cyan-200">
                 📦 Shrink Wrap: {customisationDetails.shrinkType || 'Standard'} (+₹{Number(customisationDetails.shrinkPrice || 0).toFixed(2)})
@@ -547,6 +582,17 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
               </span>
             )}
           </div>
+          {customisationDetails?.boxImageUrl && (
+            <div className="pt-1 flex items-center gap-2 text-[9.5px] text-amber-900">
+              <img
+                src={customisationDetails.boxImageUrl}
+                alt="Custom Box Reference"
+                className="w-10 h-10 object-contain rounded border border-amber-300 bg-white p-0.5"
+                crossOrigin="anonymous"
+              />
+              <span className="font-semibold">Reference Box Image Attached</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -592,6 +638,16 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
                             {it.variationLabel}
                           </span>
                         )}
+                        {it.category && (
+                          <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                            {it.category}
+                          </span>
+                        )}
+                        {it.hasPacket && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Packet
+                          </span>
+                        )}
                         {it.code && <span className="text-[10px] text-slate-400 font-mono">[{it.code}]</span>}
                         {isFest && (
                           <span className="text-[9px] font-black uppercase tracking-wider bg-amber-500 text-white px-2 py-0.5 rounded-full shadow-2xs">
@@ -599,6 +655,38 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
                           </span>
                         )}
                       </div>
+
+                      {/* Per-Product Customisation Details */}
+                      {it.isCustomised && it.itemCustomisation && (
+                        <div className="mt-1.5 p-2 rounded-lg bg-purple-50/70 border border-purple-200/80 text-[9.5px] text-purple-950 space-y-0.5">
+                          <div className="flex items-center justify-between font-bold">
+                            <span>✨ Product Customisation</span>
+                            <span className="font-mono">+₹{Number(it.itemCustomisation.totalCustomisationCost || 0).toFixed(2)}</span>
+                          </div>
+                          <p className="text-purple-800">
+                            {Number(it.itemCustomisation.noOfBoxes || 0) > 0
+                              ? `${it.itemCustomisation.noOfBoxes}× ${it.itemCustomisation.boxType || 'Custom Box'} (₹${Number(it.itemCustomisation.boxTotal || 0).toFixed(2)})`
+                              : 'Custom Packaging'}
+                            {Number(it.itemCustomisation.packingBoxesCount || 0) > 0
+                              ? ` • ${it.itemCustomisation.packingBoxesCount} Packing Boxes (₹${Number(it.itemCustomisation.packingBoxesTotal || 0).toFixed(2)})`
+                              : ''}
+                            {it.itemCustomisation.shrinkType && it.itemCustomisation.shrinkType !== 'None'
+                              ? ` • Shrink: ${it.itemCustomisation.shrinkType} (₹${Number(it.itemCustomisation.shrinkTotal || 0).toFixed(2)})`
+                              : ''}
+                            {it.itemCustomisation.stickerType && it.itemCustomisation.stickerType !== 'None'
+                              ? ` • Sticker: ${it.itemCustomisation.stickerType} (₹${Number(it.itemCustomisation.stickerTotal || 0).toFixed(2)})`
+                              : ''}
+                            {it.itemCustomisation.hasPacket
+                              ? ` • Packets (₹${Number(it.itemCustomisation.packetTotal || 0).toFixed(2)})`
+                              : ''}
+                          </p>
+                          {it.itemCustomisation.customisationNote && (
+                            <p className="italic text-purple-900">
+                              Customisation Note: {it.itemCustomisation.customisationNote}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       {/* Standard Items: Manufacturing Description & Notes */}
                       {!isFest && (

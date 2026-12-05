@@ -100,6 +100,27 @@ export const DELIVERY_TIME_OPTIONS = [
   '10:00 PM',
 ];
 
+export interface ProductCustomisationDetails {
+  noOfBoxes: number;
+  boxType: string;
+  boxPrice: number;
+  boxTotal: number;
+  packingBoxesCount: number;
+  packingBoxPrice: number;
+  packingBoxesTotal: number;
+  shrinkType: string;
+  shrinkPrice: number;
+  shrinkTotal: number;
+  stickerType: string;
+  stickerPrice: number;
+  stickerTotal: number;
+  hasPacket: boolean;
+  packetPrice: number;
+  packetTotal: number;
+  customisationNote?: string;
+  totalCustomisationCost: number;
+}
+
 export interface OrderItemLine {
   lineId?: string;
   itemId: string;
@@ -123,6 +144,8 @@ export interface OrderItemLine {
   festivalBoxDetails?: any;
   selectedVariations?: Array<{ variationName: string; value: string }>;
   variationLabel?: string;
+  isCustomised?: boolean;
+  itemCustomisation?: ProductCustomisationDetails | null;
 }
 
 export function isFestivalBoxItem(item: OrderItemLine | any): boolean {
@@ -366,7 +389,16 @@ const ProductCatalogTile = React.memo(function ProductCatalogTile({
                   )}
                 </button>
 
-                {/* Notes display on tile */}
+                {/* Notes & Per-Item Customisation display on tile */}
+                {(line.isCustomised && line.itemCustomisation) && (
+                  <div
+                    onClick={() => onOpenQtyModal(prod, true, lineKey)}
+                    className="text-[8.5px] font-bold text-purple-800 bg-purple-50 border border-purple-200 rounded px-1.5 py-0.5 truncate cursor-pointer"
+                    title="Click to edit product customisation"
+                  >
+                    ✨ Customised (+₹{line.itemCustomisation.totalCustomisationCost.toFixed(0)})
+                  </div>
+                )}
                 {(line.manufacturingDescription || line.packingDescription) && (
                   <div
                     onClick={() => onOpenQtyModal(prod, true, lineKey)}
@@ -389,16 +421,14 @@ const ProductCatalogTile = React.memo(function ProductCatalogTile({
             );
           })}
 
-          {hasVariations && (
-            <button
-              type="button"
-              onClick={() => onOpenQtyModal(prod, false)}
-              className="w-full py-1 px-2 rounded-lg text-[10px] font-bold text-[#02626D] bg-[#02626D]/10 hover:bg-[#02626D]/20 border border-[#02626D]/25 flex items-center justify-center gap-1 cursor-pointer transition-colors"
-            >
-              <Plus size={11} />
-              <span>Add Another Variation</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onOpenQtyModal(prod, false)}
+            className="w-full py-1 px-2 rounded-lg text-[10px] font-bold text-[#02626D] bg-[#02626D]/10 hover:bg-[#02626D]/20 border border-[#02626D]/25 flex items-center justify-center gap-1 cursor-pointer transition-colors"
+          >
+            <Plus size={11} />
+            <span>{hasVariations ? 'Add Another Variation' : 'Add Another'}</span>
+          </button>
         </div>
       )}
     </div>
@@ -588,6 +618,15 @@ export default function CreateOrderClient() {
   const [modalMfgNote, setModalMfgNote] = useState<string>('');
   const [modalPckNote, setModalPckNote] = useState<string>('');
   const [modalSelectedVariations, setModalSelectedVariations] = useState<Record<string, string>>({});
+  // Per-product customisation modal state
+  const [modalIsCustomised, setModalIsCustomised] = useState<boolean>(false);
+  const [modalCustNoOfBoxes, setModalCustNoOfBoxes] = useState<string>('');
+  const [modalCustBoxType, setModalCustBoxType] = useState<string>('');
+  const [modalCustPackingBoxesCount, setModalCustPackingBoxesCount] = useState<string>('');
+  const [modalCustShrinkType, setModalCustShrinkType] = useState<string>('None');
+  const [modalCustStickerType, setModalCustStickerType] = useState<string>('None');
+  const [modalCustHasPacket, setModalCustHasPacket] = useState<boolean>(false);
+  const [modalCustNote, setModalCustNote] = useState<string>('');
 
   // Slot Categories & Live Capacity Tracking
   const [slotCategories, setSlotCategories] = useState<SlotCategory[]>([]);
@@ -844,6 +883,8 @@ export default function CreateOrderClient() {
               festivalBoxDetails: fbd,
               selectedVariations: Array.isArray(it.selectedVariations) ? it.selectedVariations : undefined,
               variationLabel: it.variationLabel || '',
+              isCustomised: Boolean(it.isCustomised),
+              itemCustomisation: it.itemCustomisation || null,
             };
           });
           setOrderItems(loadedOrderItems);
@@ -1351,7 +1392,7 @@ export default function CreateOrderClient() {
       const targetKey = authData.lineId;
       const existing = targetKey
         ? prev.find((it) => (it.lineId || it.itemId) === targetKey)
-        : prev.find((it) => it.itemId === authData.itemId && (it.variationLabel || '') === (authData.variationLabel || ''));
+        : undefined;
       if (existing) {
         const existingKey = existing.lineId || existing.itemId;
         return prev.map((it) =>
@@ -1364,6 +1405,8 @@ export default function CreateOrderClient() {
                 packingDescription: authData.packingDescription !== undefined ? authData.packingDescription : it.packingDescription,
                 selectedVariations: authData.selectedVariations ?? it.selectedVariations,
                 variationLabel: authData.variationLabel !== undefined ? authData.variationLabel : it.variationLabel,
+                isCustomised: authData.isCustomised !== undefined ? authData.isCustomised : it.isCustomised,
+                itemCustomisation: authData.itemCustomisation !== undefined ? authData.itemCustomisation : it.itemCustomisation,
               }
             : it
         );
@@ -1388,11 +1431,29 @@ export default function CreateOrderClient() {
             packingDescription: authData.packingDescription || '',
             selectedVariations: authData.selectedVariations,
             variationLabel: authData.variationLabel || '',
+            isCustomised: Boolean(authData.isCustomised),
+            itemCustomisation: authData.itemCustomisation || null,
           },
         ];
       }
     });
   };
+
+  const resetQtyModalState = useCallback(() => {
+    setQtyModalProduct(null);
+    setModalQuantityInput('');
+    setModalMfgNote('');
+    setModalPckNote('');
+    setModalSelectedVariations({});
+    setModalIsCustomised(false);
+    setModalCustNoOfBoxes('');
+    setModalCustBoxType('');
+    setModalCustPackingBoxesCount('');
+    setModalCustShrinkType('None');
+    setModalCustStickerType('None');
+    setModalCustHasPacket(false);
+    setModalCustNote('');
+  }, []);
 
   // Quantity Modal Open & Save Handlers
   const handleOpenQtyModal = useCallback((prod: ItemMasterOption, isEdit: boolean, targetLineId?: string) => {
@@ -1421,7 +1482,90 @@ export default function CreateOrderClient() {
     setModalQuantityInput(isEdit && existing?.quantity ? String(existing.quantity) : '');
     setModalMfgNote(existing?.manufacturingDescription || '');
     setModalPckNote(existing?.packingDescription || '');
-  }, [orderItems]);
+
+    // Populate per-product customisation
+    if (isEdit && existing?.isCustomised && existing.itemCustomisation) {
+      const ic = existing.itemCustomisation;
+      setModalIsCustomised(true);
+      setModalCustNoOfBoxes(ic.noOfBoxes ? String(ic.noOfBoxes) : '');
+      setModalCustBoxType(ic.boxType || activeBoxes[0]?.name || '');
+      setModalCustPackingBoxesCount(ic.packingBoxesCount ? String(ic.packingBoxesCount) : '');
+      setModalCustShrinkType(ic.shrinkType || 'None');
+      setModalCustStickerType(ic.stickerType || 'None');
+      setModalCustHasPacket(Boolean(ic.hasPacket));
+      setModalCustNote(ic.customisationNote || '');
+    } else {
+      setModalIsCustomised(false);
+      setModalCustNoOfBoxes('');
+      setModalCustBoxType(activeBoxes[0]?.name || '');
+      setModalCustPackingBoxesCount('');
+      setModalCustShrinkType('None');
+      setModalCustStickerType('None');
+      setModalCustHasPacket(false);
+      setModalCustNote('');
+    }
+  }, [orderItems, activeBoxes]);
+
+  const computeModalItemCustomisation = useCallback((): ProductCustomisationDetails | null => {
+    if (!modalIsCustomised) return null;
+    const boxes = Math.max(0, parseInt(modalCustNoOfBoxes, 10) || 0);
+    const pBoxes = Math.max(0, parseInt(modalCustPackingBoxesCount, 10) || 0);
+    const boxObj = activeBoxes.find((b) => b.name === modalCustBoxType) || activeBoxes[0];
+    const boxName = boxObj?.name || modalCustBoxType || 'Custom Box';
+    const boxRate = boxObj?.price || 0;
+    const boxTotal = boxes * boxRate;
+
+    const pBoxRate = globalSettings.globalPackingBoxPrice || 0;
+    const packingBoxesTotal = pBoxes * pBoxRate;
+
+    const shrinkObj = activeShrinks.find((s) => s.name === modalCustShrinkType);
+    const shrinkRate = modalCustShrinkType === 'None' ? 0 : (shrinkObj?.price || 0);
+    const shrinkTotal = boxes * shrinkRate;
+
+    const stickerObj = activeStickers.find((st) => st.name === modalCustStickerType);
+    const stickerRate = modalCustStickerType === 'None' ? 0 : (stickerObj?.price || 0);
+    const stickerTotal = boxes * stickerRate;
+
+    const packetRate = globalSettings.individualItemPackingCost || 0;
+    const packetTotal = modalCustHasPacket ? boxes * packetRate : 0;
+
+    const totalCustomisationCost = Math.round((boxTotal + packingBoxesTotal + shrinkTotal + stickerTotal + packetTotal) * 100) / 100;
+
+    return {
+      noOfBoxes: boxes,
+      boxType: boxName,
+      boxPrice: boxRate,
+      boxTotal,
+      packingBoxesCount: pBoxes,
+      packingBoxPrice: pBoxRate,
+      packingBoxesTotal,
+      shrinkType: modalCustShrinkType,
+      shrinkPrice: shrinkRate,
+      shrinkTotal,
+      stickerType: modalCustStickerType,
+      stickerPrice: stickerRate,
+      stickerTotal,
+      hasPacket: modalCustHasPacket,
+      packetPrice: packetRate,
+      packetTotal,
+      customisationNote: modalCustNote.trim(),
+      totalCustomisationCost,
+    };
+  }, [
+    modalIsCustomised,
+    modalCustNoOfBoxes,
+    modalCustPackingBoxesCount,
+    modalCustBoxType,
+    modalCustShrinkType,
+    modalCustStickerType,
+    modalCustHasPacket,
+    modalCustNote,
+    activeBoxes,
+    activeShrinks,
+    activeStickers,
+    globalSettings.globalPackingBoxPrice,
+    globalSettings.individualItemPackingCost,
+  ]);
 
   const handleSaveModalQuantity = useCallback(() => {
     if (!qtyModalProduct) return;
@@ -1448,14 +1592,14 @@ export default function CreateOrderClient() {
       return;
     }
 
+    const itemCustomisationObj = computeModalItemCustomisation();
+
     // Check slot capacity limit
     const check = checkSlotExceeded(prod.id, prod.name, qtyVal);
     if (check.isExceeded && check.cat) {
-      setQtyModalProduct(null);
-      setModalQuantityInput('');
-      setModalMfgNote('');
-      setModalPckNote('');
-      setModalSelectedVariations({});
+      const mfgDesc = modalMfgNote.trim();
+      const pckDesc = modalPckNote.trim();
+      resetQtyModalState();
       setSlotOverrideModalData({
         categoryId: check.cat.id,
         categoryName: check.cat.name,
@@ -1470,19 +1614,21 @@ export default function CreateOrderClient() {
         date: effectiveTargetDate || 'Selected Date',
         maxLimit: check.maxLimit,
         bookedQty: check.bookedQty,
-        manufacturingDescription: modalMfgNote.trim(),
-        packingDescription: modalPckNote.trim(),
+        manufacturingDescription: mfgDesc,
+        packingDescription: pckDesc,
         lineId: isEdit ? targetLineId : undefined,
         selectedVariations: selectedVarsArr.length > 0 ? selectedVarsArr : undefined,
         variationLabel: variationLabel || undefined,
+        isCustomised: Boolean(itemCustomisationObj),
+        itemCustomisation: itemCustomisationObj,
       });
       return;
     }
 
-    // Capacity is available: Add or update item
+    // ONLY update existing line when explicitly editing; adding a new item ALWAYS creates a new line!
     const existing = isEdit && targetLineId
       ? orderItems.find((it) => (it.lineId || it.itemId) === targetLineId)
-      : orderItems.find((it) => it.itemId === prod.id && (it.variationLabel || '') === variationLabel);
+      : undefined;
 
     if (existing) {
       const existingKey = existing.lineId || existing.itemId;
@@ -1497,11 +1643,13 @@ export default function CreateOrderClient() {
             packingDescription: modalPckNote.trim(),
             selectedVariations: selectedVarsArr.length > 0 ? selectedVarsArr : undefined,
             variationLabel: variationLabel || '',
+            isCustomised: Boolean(itemCustomisationObj),
+            itemCustomisation: itemCustomisationObj,
           };
         })
       );
       toast.success(
-        isEdit ? 'Item Updated' : 'Quantity Updated',
+        'Item Updated',
         `Updated ${prod.name}${variationLabel ? ` (${variationLabel})` : ''} to ${qtyVal} ${prod.unit}.`
       );
     } else {
@@ -1523,6 +1671,8 @@ export default function CreateOrderClient() {
         packingDescription: modalPckNote.trim(),
         selectedVariations: selectedVarsArr.length > 0 ? selectedVarsArr : undefined,
         variationLabel: variationLabel || '',
+        isCustomised: Boolean(itemCustomisationObj),
+        itemCustomisation: itemCustomisationObj,
       };
       setOrderItems((prev) => [...prev, newLine]);
       toast.success(
@@ -1531,12 +1681,8 @@ export default function CreateOrderClient() {
       );
     }
 
-    setQtyModalProduct(null);
-    setModalQuantityInput('');
-    setModalMfgNote('');
-    setModalPckNote('');
-    setModalSelectedVariations({});
-  }, [qtyModalProduct, modalQuantityInput, modalMfgNote, modalPckNote, modalSelectedVariations, checkSlotExceeded, orderItems, orderSlot, effectiveTargetDate]);
+    resetQtyModalState();
+  }, [qtyModalProduct, modalQuantityInput, modalMfgNote, modalPckNote, modalSelectedVariations, computeModalItemCustomisation, resetQtyModalState, checkSlotExceeded, orderItems, orderSlot, effectiveTargetDate]);
 
   // Inline Note Changer for Cart Items
   const handleItemNoteChange = useCallback((lineKey: string, type: 'mfg' | 'pck', val: string) => {
@@ -1932,17 +2078,32 @@ export default function CreateOrderClient() {
     reader.readAsDataURL(file);
   };
 
-  // Totals & Pricing Calculations
+  // Totals & Pricing Calculations (Order-Level + Per-Product Customisation)
   const subTotal = orderItems.reduce((acc, curr) => acc + curr.lineTotal, 0);
   const packetCostPerBox = globalSettings.individualItemPackingCost || 0;
-  const packetChargesTotal = isCustomisation
+  const orderPacketChargesTotal = isCustomisation
     ? orderItems.reduce((acc, curr) => acc + (curr.hasPacket ? Math.max(0, numericNoOfBoxes) * packetCostPerBox : 0), 0)
     : 0;
 
-  const boxChargesTotal = isCustomisation ? Math.max(0, numericNoOfBoxes) * selectedBoxPrice : 0;
-  const customPackingBoxesTotal = isCustomisation ? Math.max(0, numericPackingBoxesCount) * (globalSettings.globalPackingBoxPrice || 0) : 0;
-  const stickerChargesTotal = isCustomisation && stickerType !== 'None' ? Math.max(0, numericNoOfBoxes) * selectedStickerPrice : 0;
-  const shrinkChargesTotal = isCustomisation && shrinkType !== 'None' ? Math.max(0, numericNoOfBoxes) * selectedShrinkPrice : 0;
+  const orderBoxChargesTotal = isCustomisation ? Math.max(0, numericNoOfBoxes) * selectedBoxPrice : 0;
+  const orderCustomPackingBoxesTotal = isCustomisation ? Math.max(0, numericPackingBoxesCount) * (globalSettings.globalPackingBoxPrice || 0) : 0;
+  const orderStickerChargesTotal = isCustomisation && stickerType !== 'None' ? Math.max(0, numericNoOfBoxes) * selectedStickerPrice : 0;
+  const orderShrinkChargesTotal = isCustomisation && shrinkType !== 'None' ? Math.max(0, numericNoOfBoxes) * selectedShrinkPrice : 0;
+
+  // Per-Product Customisation Totals
+  const itemBoxChargesTotal = orderItems.reduce((acc, curr) => acc + (curr.isCustomised && curr.itemCustomisation ? (curr.itemCustomisation.boxTotal || 0) : 0), 0);
+  const itemPackingBoxesTotal = orderItems.reduce((acc, curr) => acc + (curr.isCustomised && curr.itemCustomisation ? (curr.itemCustomisation.packingBoxesTotal || 0) : 0), 0);
+  const itemStickerChargesTotal = orderItems.reduce((acc, curr) => acc + (curr.isCustomised && curr.itemCustomisation ? (curr.itemCustomisation.stickerTotal || 0) : 0), 0);
+  const itemShrinkChargesTotal = orderItems.reduce((acc, curr) => acc + (curr.isCustomised && curr.itemCustomisation ? (curr.itemCustomisation.shrinkTotal || 0) : 0), 0);
+  const itemPacketChargesTotal = orderItems.reduce((acc, curr) => acc + (curr.isCustomised && curr.itemCustomisation ? (curr.itemCustomisation.packetTotal || 0) : 0), 0);
+  const itemCustomisationTotal = itemBoxChargesTotal + itemPackingBoxesTotal + itemStickerChargesTotal + itemShrinkChargesTotal + itemPacketChargesTotal;
+
+  // Combined totals saved onto order
+  const packetChargesTotal = orderPacketChargesTotal + itemPacketChargesTotal;
+  const boxChargesTotal = orderBoxChargesTotal + itemBoxChargesTotal;
+  const customPackingBoxesTotal = orderCustomPackingBoxesTotal + itemPackingBoxesTotal;
+  const stickerChargesTotal = orderStickerChargesTotal + itemStickerChargesTotal;
+  const shrinkChargesTotal = orderShrinkChargesTotal + itemShrinkChargesTotal;
 
   const pCharges = !isCustomisation ? Math.max(0, numericNoOfBoxes) * (globalSettings.globalPackingBoxPrice || 0) : 0;
   const addCharges = parseFloat(String(additionalCharges)) || 0;
@@ -1951,7 +2112,7 @@ export default function CreateOrderClient() {
 
   const baseBeforeTax = isCustomisation
     ? Math.max(0, subTotal + boxChargesTotal + customPackingBoxesTotal + stickerChargesTotal + shrinkChargesTotal + packetChargesTotal + transportChargesVal + addCharges - discountVal)
-    : Math.max(0, subTotal + pCharges + addCharges + transportChargesVal - discountVal);
+    : Math.max(0, subTotal + pCharges + itemCustomisationTotal + addCharges + transportChargesVal - discountVal);
 
   const taxCalculation = calculateTax(baseBeforeTax, businessSettings);
   const grandTotal = taxCalculation.finalAmount;
@@ -2295,6 +2456,8 @@ export default function CreateOrderClient() {
               festivalBoxDetails: item.festivalBoxDetails || null,
               selectedVariations: item.selectedVariations || [],
               variationLabel: item.variationLabel || '',
+              isCustomised: Boolean(item.isCustomised),
+              itemCustomisation: item.itemCustomisation || null,
             };
           }),
           totalItems: validItems.length,
@@ -2303,12 +2466,13 @@ export default function CreateOrderClient() {
           noOfBoxes: savedNoOfBoxes,
           packingBoxesCount: isCustomisation ? numericPackingBoxesCount : savedNoOfBoxes,
           globalPackingBoxPrice: globalSettings.globalPackingBoxPrice || 0,
-          boxChargesTotal: isCustomisation ? boxChargesTotal : 0,
-          customPackingBoxesTotal: isCustomisation ? customPackingBoxesTotal : 0,
-          stickerChargesTotal: isCustomisation ? stickerChargesTotal : 0,
-          shrinkChargesTotal: isCustomisation ? shrinkChargesTotal : 0,
+          boxChargesTotal: boxChargesTotal,
+          customPackingBoxesTotal: customPackingBoxesTotal,
+          stickerChargesTotal: stickerChargesTotal,
+          shrinkChargesTotal: shrinkChargesTotal,
           packetChargesTotal: packetChargesTotal,
-          packingCharges: isCustomisation ? customPackingBoxesTotal : pCharges,
+          itemCustomisationChargesTotal: itemCustomisationTotal,
+          packingCharges: (isCustomisation ? orderCustomPackingBoxesTotal : pCharges) + itemPackingBoxesTotal,
           additionalCharges: addCharges,
           discountAmount: discountVal,
           taxableAmount: taxCalculation.taxableAmount,
@@ -2385,12 +2549,13 @@ export default function CreateOrderClient() {
         noOfBoxes: savedNoOfBoxes,
         packingBoxesCount: isCustomisation ? numericPackingBoxesCount : savedNoOfBoxes,
         globalPackingBoxPrice: globalSettings.globalPackingBoxPrice || 0,
-        boxChargesTotal: isCustomisation ? boxChargesTotal : 0,
-        customPackingBoxesTotal: isCustomisation ? customPackingBoxesTotal : 0,
-        stickerChargesTotal: isCustomisation ? stickerChargesTotal : 0,
-        shrinkChargesTotal: isCustomisation ? shrinkChargesTotal : 0,
+        boxChargesTotal: boxChargesTotal,
+        customPackingBoxesTotal: customPackingBoxesTotal,
+        stickerChargesTotal: stickerChargesTotal,
+        shrinkChargesTotal: shrinkChargesTotal,
         packetChargesTotal: packetChargesTotal,
-        packingCharges: isCustomisation ? customPackingBoxesTotal : pCharges,
+        itemCustomisationChargesTotal: itemCustomisationTotal,
+        packingCharges: (isCustomisation ? orderCustomPackingBoxesTotal : pCharges) + itemPackingBoxesTotal,
         additionalCharges: addCharges,
         discountAmount: discountVal,
         taxableAmount: taxCalculation.taxableAmount,
@@ -2455,12 +2620,13 @@ export default function CreateOrderClient() {
         noOfBoxes: savedNoOfBoxes,
         packingBoxesCount: isCustomisation ? numericPackingBoxesCount : savedNoOfBoxes,
         globalPackingBoxPrice: globalSettings.globalPackingBoxPrice || 0,
-        boxChargesTotal: isCustomisation ? boxChargesTotal : 0,
-        customPackingBoxesTotal: isCustomisation ? customPackingBoxesTotal : 0,
-        stickerChargesTotal: isCustomisation ? stickerChargesTotal : 0,
-        shrinkChargesTotal: isCustomisation ? shrinkChargesTotal : 0,
+        boxChargesTotal: boxChargesTotal,
+        customPackingBoxesTotal: customPackingBoxesTotal,
+        stickerChargesTotal: stickerChargesTotal,
+        shrinkChargesTotal: shrinkChargesTotal,
         packetChargesTotal: packetChargesTotal,
-        packingCharges: isCustomisation ? customPackingBoxesTotal : pCharges,
+        itemCustomisationChargesTotal: itemCustomisationTotal,
+        packingCharges: (isCustomisation ? orderCustomPackingBoxesTotal : pCharges) + itemPackingBoxesTotal,
         additionalCharges: addCharges,
         discountAmount: discountVal,
         taxableAmount: taxCalculation.taxableAmount,
@@ -3883,6 +4049,30 @@ export default function CreateOrderClient() {
                         </span>
                       </div>
 
+                      {/* Per-Product Customisation Badge & Summary in Cart */}
+                      {item.isCustomised && item.itemCustomisation && (
+                        <div className="p-2 rounded-lg bg-purple-50/80 border border-purple-200/80 text-[10px] text-purple-900 space-y-0.5">
+                          <div className="flex items-center justify-between font-bold">
+                            <span>✨ Product Customisation</span>
+                            <span>+₹{item.itemCustomisation.totalCustomisationCost.toFixed(2)}</span>
+                          </div>
+                          <p className="text-[9.5px] text-purple-700 leading-tight">
+                            {item.itemCustomisation.noOfBoxes > 0
+                              ? `${item.itemCustomisation.noOfBoxes}× ${item.itemCustomisation.boxType}`
+                              : 'Custom Packaging'}
+                            {item.itemCustomisation.packingBoxesCount > 0 ? ` • ${item.itemCustomisation.packingBoxesCount} Packing Boxes` : ''}
+                            {item.itemCustomisation.shrinkType && item.itemCustomisation.shrinkType !== 'None' ? ` • ${item.itemCustomisation.shrinkType}` : ''}
+                            {item.itemCustomisation.stickerType && item.itemCustomisation.stickerType !== 'None' ? ` • ${item.itemCustomisation.stickerType}` : ''}
+                            {item.itemCustomisation.hasPacket ? ' • Packet' : ''}
+                          </p>
+                          {item.itemCustomisation.customisationNote && (
+                            <p className="text-[9.5px] italic text-purple-800">
+                              Note: {item.itemCustomisation.customisationNote}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                       {/* Manufacturing & Packing Notes Inline Inputs */}
                       <div className="grid grid-cols-2 gap-1.5 pt-1">
                         <div className="relative">
@@ -4261,28 +4451,28 @@ export default function CreateOrderClient() {
                   <>
                     {boxChargesTotal > 0 && (
                       <div className="flex justify-between py-0.5 text-amber-900">
-                        <span>Custom Boxes ({numericNoOfBoxes} × ₹{selectedBoxPrice}):</span>
+                        <span>Custom Boxes Charges:</span>
                         <span className="font-bold">+ ₹ {boxChargesTotal.toFixed(2)}</span>
                       </div>
                     )}
 
                     {customPackingBoxesTotal > 0 && (
                       <div className="flex justify-between py-0.5 text-teal-800">
-                        <span>Packing Boxes ({numericPackingBoxesCount} × ₹{globalSettings.globalPackingBoxPrice}):</span>
+                        <span>Packing Boxes Charges:</span>
                         <span className="font-bold">+ ₹ {customPackingBoxesTotal.toFixed(2)}</span>
                       </div>
                     )}
 
-                    {stickerType !== 'None' && stickerChargesTotal > 0 && (
+                    {stickerChargesTotal > 0 && (
                       <div className="flex justify-between py-0.5 text-amber-900">
-                        <span>Sticker ({numericNoOfBoxes} × ₹{selectedStickerPrice}):</span>
+                        <span>Sticker Charges:</span>
                         <span className="font-bold">+ ₹ {stickerChargesTotal.toFixed(2)}</span>
                       </div>
                     )}
 
-                    {shrinkType !== 'None' && shrinkChargesTotal > 0 && (
+                    {shrinkChargesTotal > 0 && (
                       <div className="flex justify-between py-0.5 text-amber-900">
-                        <span>Shrink Wrap ({numericNoOfBoxes} × ₹{selectedShrinkPrice}):</span>
+                        <span>Shrink Wrap Charges:</span>
                         <span className="font-bold">+ ₹ {shrinkChargesTotal.toFixed(2)}</span>
                       </div>
                     )}
@@ -4307,6 +4497,12 @@ export default function CreateOrderClient() {
                       <div className="flex justify-between py-0.5 text-slate-600">
                         <span>Packing Charges ({numericNoOfBoxes} × ₹{globalSettings.globalPackingBoxPrice}):</span>
                         <span className="font-bold">+ ₹ {pCharges.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {itemCustomisationTotal > 0 && (
+                      <div className="flex justify-between py-0.5 text-purple-800">
+                        <span>Per-Product Customisation:</span>
+                        <span className="font-bold">+ ₹ {itemCustomisationTotal.toFixed(2)}</span>
                       </div>
                     )}
                     {addCharges > 0 && (
@@ -4770,7 +4966,7 @@ export default function CreateOrderClient() {
       {/* ── MODAL: ENTER / EDIT ITEM QUANTITY ─────────────────────── */}
       {qtyModalProduct && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-100 space-y-4 animate-in fade-in zoom-in-95 duration-150 font-sans">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl border border-slate-100 space-y-4 animate-in fade-in zoom-in-95 duration-150 font-sans max-h-[90vh] overflow-y-auto">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
@@ -4788,13 +4984,7 @@ export default function CreateOrderClient() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setQtyModalProduct(null);
-                  setModalQuantityInput('');
-                  setModalMfgNote('');
-                  setModalPckNote('');
-                  setModalSelectedVariations({});
-                }}
+                onClick={resetQtyModalState}
                 className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X size={16} />
@@ -4932,27 +5122,171 @@ export default function CreateOrderClient() {
                 </div>
               </div>
 
-              {/* Live Subtotal Preview */}
-              {parseFloat(modalQuantityInput) > 0 && (
-                <div className="p-3 bg-teal-50/70 border border-teal-200 rounded-xl flex items-center justify-between text-xs animate-in fade-in">
-                  <span className="font-semibold text-slate-600">Projected Line Total:</span>
-                  <span className="text-sm font-black text-[#02626D]">
-                    ₹ {(parseFloat(modalQuantityInput) * qtyModalProduct.prod.price).toFixed(2)}
-                  </span>
+              {/* Per-Product Customisation Section */}
+              <div className="p-3 rounded-xl bg-purple-50/50 border border-purple-200/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <PackageCheck size={15} className="text-purple-700" />
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">Product Customisation</p>
+                      <p className="text-[10px] text-slate-500">Custom box, sticker, shrink wrap &amp; packets for this product</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={modalIsCustomised}
+                    onClick={() => setModalIsCustomised((prev) => !prev)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out cursor-pointer ${
+                      modalIsCustomised ? 'bg-purple-600' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
+                        modalIsCustomised ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
                 </div>
-              )}
+
+                {modalIsCustomised && (
+                  <div className="space-y-2.5 pt-2 border-t border-purple-200/70 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-700 mb-1">Custom Box Type</label>
+                        <select
+                          value={modalCustBoxType}
+                          onChange={(e) => setModalCustBoxType(e.target.value)}
+                          className="w-full h-8 px-2 border border-purple-200 rounded-lg text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-purple-500"
+                        >
+                          {activeBoxes.map((b) => (
+                            <option key={b.id} value={b.name}>
+                              {b.name} (₹{b.price}/box)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-700 mb-1">No. of Boxes</label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="0"
+                          value={modalCustNoOfBoxes}
+                          onChange={(e) => setModalCustNoOfBoxes(e.target.value)}
+                          className="w-full h-8 px-2.5 border border-purple-200 rounded-lg text-xs font-bold text-slate-900 bg-white focus:outline-none focus:border-purple-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                          Packing Boxes (₹{globalSettings.globalPackingBoxPrice}/box)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="0"
+                          value={modalCustPackingBoxesCount}
+                          onChange={(e) => setModalCustPackingBoxesCount(e.target.value)}
+                          className="w-full h-8 px-2.5 border border-purple-200 rounded-lg text-xs font-bold text-slate-900 bg-white focus:outline-none focus:border-purple-500"
+                        />
+                      </div>
+                      <div className="flex flex-col justify-end">
+                        <label className="flex items-center justify-between h-8 px-2.5 rounded-lg border border-purple-200 bg-white cursor-pointer">
+                          <span className="text-[11px] font-bold text-slate-700">
+                            Packets (+₹{globalSettings.individualItemPackingCost || 0}/box)
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={modalCustHasPacket}
+                            onChange={(e) => setModalCustHasPacket(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-purple-600 cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-700 mb-1">Shrink Wrap</label>
+                        <select
+                          value={modalCustShrinkType}
+                          onChange={(e) => setModalCustShrinkType(e.target.value)}
+                          className="w-full h-8 px-2 border border-purple-200 rounded-lg text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-purple-500"
+                        >
+                          <option value="None">None (₹0)</option>
+                          {activeShrinks.map((s) => (
+                            <option key={s.id} value={s.name}>
+                              {s.name} (+₹{s.price})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-700 mb-1">Branding Sticker</label>
+                        <select
+                          value={modalCustStickerType}
+                          onChange={(e) => setModalCustStickerType(e.target.value)}
+                          className="w-full h-8 px-2 border border-purple-200 rounded-lg text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-purple-500"
+                        >
+                          <option value="None">None (₹0)</option>
+                          {activeStickers.map((st) => (
+                            <option key={st.id} value={st.name}>
+                              {st.name} (+₹{st.price})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10.5px] font-bold text-slate-700 mb-1">Customisation Note (Optional)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Ribbon color, special box label..."
+                        value={modalCustNote}
+                        onChange={(e) => setModalCustNote(e.target.value)}
+                        className="w-full h-8 px-2.5 border border-purple-200 rounded-lg text-xs text-slate-800 bg-white focus:outline-none focus:border-purple-500"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Live Subtotal Preview */}
+              {(parseFloat(modalQuantityInput) > 0 || modalIsCustomised) && (() => {
+                const qtyAmt = Math.max(0, parseFloat(modalQuantityInput) || 0) * qtyModalProduct.prod.price;
+                const custObj = computeModalItemCustomisation();
+                const custAmt = custObj?.totalCustomisationCost || 0;
+                return (
+                  <div className="p-3 bg-teal-50/70 border border-teal-200 rounded-xl space-y-1 text-xs animate-in fade-in">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-600">Product Line Total:</span>
+                      <span className="font-bold text-slate-800">₹ {qtyAmt.toFixed(2)}</span>
+                    </div>
+                    {custAmt > 0 && (
+                      <div className="flex items-center justify-between text-purple-800">
+                        <span className="font-semibold">Product Customisation:</span>
+                        <span className="font-bold">+ ₹ {custAmt.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between border-t border-teal-200/70 pt-1">
+                      <span className="font-bold text-slate-800">Projected Total:</span>
+                      <span className="text-sm font-black text-[#02626D]">
+                        ₹ {(qtyAmt + custAmt).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Action Buttons */}
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => {
-                    setQtyModalProduct(null);
-                    setModalQuantityInput('');
-                    setModalMfgNote('');
-                    setModalPckNote('');
-                    setModalSelectedVariations({});
-                  }}
+                  onClick={resetQtyModalState}
                   className="px-4 h-9 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
                 >
                   Cancel
@@ -5848,7 +6182,7 @@ export default function CreateOrderClient() {
                 </div>
 
                 {/* 1.5. Customer Details */}
-                {(createdOrderForPrint.customerName || createdOrderForPrint.customerMobile || createdOrderForPrint.customerEmail || createdOrderForPrint.deliveryAddress || createdOrderForPrint.customerAddress || createdOrderForPrint.expectedDeliveryDate || createdOrderForPrint.slot) && (
+                {(createdOrderForPrint.customerName || createdOrderForPrint.customerMobile || createdOrderForPrint.customerEmail || createdOrderForPrint.deliveryAddress || createdOrderForPrint.customerAddress) && (
                   <div className="text-[10px] text-slate-700 pb-1.5 border-b border-dashed border-slate-300 space-y-0.5">
                     {createdOrderForPrint.customerName && (
                       <p><span className="font-bold">Customer:</span> {createdOrderForPrint.customerName}</p>
@@ -5861,12 +6195,6 @@ export default function CreateOrderClient() {
                     )}
                     {(createdOrderForPrint.deliveryAddress || createdOrderForPrint.customerAddress) && (
                       <p><span className="font-bold">Address:</span> {createdOrderForPrint.deliveryAddress || createdOrderForPrint.customerAddress}</p>
-                    )}
-                    {(createdOrderForPrint.expectedDeliveryDate || createdOrderForPrint.slot) && (
-                      <p>
-                        <span className="font-bold">Delivery:</span>{' '}
-                        {[createdOrderForPrint.expectedDeliveryDate, createdOrderForPrint.deliveryTime, createdOrderForPrint.slot ? `(${createdOrderForPrint.slot})` : ''].filter(Boolean).join(' ')}
-                      </p>
                     )}
                   </div>
                 )}
@@ -5887,7 +6215,6 @@ export default function CreateOrderClient() {
                         <div className="flex justify-between">
                           <span className="font-semibold text-slate-900 truncate">
                             {item.itemName || item.name}
-                            {item.variationLabel ? ` (${item.variationLabel})` : ''}
                           </span>
                           <span className="font-bold">₹{lineTotal.toFixed(2)}</span>
                         </div>

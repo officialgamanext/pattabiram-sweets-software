@@ -116,6 +116,29 @@ export interface OrderItemLine {
   isFestivalBox?: boolean;
   festivalBoxName?: string;
   festivalBoxDetails?: any;
+  selectedVariations?: Array<{ variationName: string; value: string }>;
+  variationLabel?: string;
+  isCustomised?: boolean;
+  itemCustomisation?: {
+    noOfBoxes?: number;
+    boxType?: string;
+    boxPrice?: number;
+    boxTotal?: number;
+    packingBoxesCount?: number;
+    packingBoxPrice?: number;
+    packingBoxesTotal?: number;
+    shrinkType?: string;
+    shrinkPrice?: number;
+    shrinkTotal?: number;
+    stickerType?: string;
+    stickerPrice?: number;
+    stickerTotal?: number;
+    hasPacket?: boolean;
+    packetPrice?: number;
+    packetTotal?: number;
+    customisationNote?: string;
+    totalCustomisationCost?: number;
+  } | null;
 }
 
 export interface CustomisationData {

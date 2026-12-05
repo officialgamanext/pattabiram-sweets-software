@@ -54,12 +54,17 @@ export interface AggregatedItemSummary {
   manufacturingUnitName: string;
   packingUnitName: string;
   totalQuantity: number;
+  variationBreakdown?: {
+    variationLabel: string;
+    totalQuantity: number;
+  }[];
   orders: {
     orderId: string;
     orderCode: string;
     customerName: string;
     slot: string;
     quantity: number;
+    variationLabel?: string;
     mfgStatus: 'Pending' | 'Manufacturing Started' | 'Moved to Packing' | 'Not Required' | 'Skipped';
     manufacturingDescription?: string;
   }[];
@@ -75,12 +80,17 @@ export interface SlotWiseItemSummary {
   manufacturingUnitName: string;
   packingUnitName: string;
   totalQuantity: number;
+  variationBreakdown?: {
+    variationLabel: string;
+    totalQuantity: number;
+  }[];
   orders: {
     orderId: string;
     orderCode: string;
     customerName: string;
     slot: string;
     quantity: number;
+    variationLabel?: string;
     mfgStatus: 'Pending' | 'Manufacturing Started' | 'Moved to Packing' | 'Not Required' | 'Skipped';
     manufacturingDescription?: string;
   }[];
@@ -173,6 +183,7 @@ export interface UnpackedSweet {
   packingUnitName: string;
   category: string;
   manufacturingDescription: string;
+  variationLabel?: string;
   isCompleted?: boolean;
   piecesCount?: number;
   boxName?: string;
@@ -359,6 +370,7 @@ export function unpackFestivalBoxSweets(
     packingUnitName: pckUnitName,
     category: category,
     manufacturingDescription: item.manufacturingDescription,
+    variationLabel: (item as any).variationLabel || '',
     isCompleted: (item.mfgStatus === 'Moved to Packing'),
     piecesCount: undefined,
     boxName: undefined,
@@ -686,6 +698,7 @@ export default function ManufacturingPortalClient() {
           if (
             searchTerm &&
             !rawName.toLowerCase().includes(searchTerm.toLowerCase()) &&
+            !(uItem.variationLabel || '').toLowerCase().includes(searchTerm.toLowerCase()) &&
             !(category || '').toLowerCase().includes(searchTerm.toLowerCase()) &&
             !orderCodeDisplay.toLowerCase().includes(searchTerm.toLowerCase()) &&
             !(order.customerName || '').toLowerCase().includes(searchTerm.toLowerCase())
@@ -694,15 +707,27 @@ export default function ManufacturingPortalClient() {
           }
 
           const existing = map.get(key);
+          const varLabel = (uItem.variationLabel || '').trim();
 
           if (existing) {
             existing.totalQuantity += uItem.quantity || 0;
+            if (varLabel) {
+              const vList = existing.variationBreakdown || [];
+              const foundV = vList.find((v) => v.variationLabel.toLowerCase() === varLabel.toLowerCase());
+              if (foundV) {
+                foundV.totalQuantity += uItem.quantity || 0;
+              } else {
+                vList.push({ variationLabel: varLabel, totalQuantity: uItem.quantity || 0 });
+              }
+              existing.variationBreakdown = vList;
+            }
             existing.orders.push({
               orderId: order.id,
               orderCode: orderCodeDisplay,
               customerName: order.customerName || 'Customer',
               slot: order.slot || 'Regular',
               quantity: uItem.quantity || 0,
+              variationLabel: varLabel || undefined,
               mfgStatus: itemMfgStatus,
               manufacturingDescription: uItem.manufacturingDescription,
             });
@@ -717,6 +742,7 @@ export default function ManufacturingPortalClient() {
               manufacturingUnitName: mfgUnitName,
               packingUnitName: pckUnitName,
               totalQuantity: uItem.quantity || 0,
+              variationBreakdown: varLabel ? [{ variationLabel: varLabel, totalQuantity: uItem.quantity || 0 }] : [],
               orders: [
                 {
                   orderId: order.id,
@@ -724,6 +750,7 @@ export default function ManufacturingPortalClient() {
                   customerName: order.customerName || 'Customer',
                   slot: order.slot || 'Regular',
                   quantity: uItem.quantity || 0,
+                  variationLabel: varLabel || undefined,
                   mfgStatus: itemMfgStatus,
                   manufacturingDescription: uItem.manufacturingDescription,
                 },
@@ -738,6 +765,12 @@ export default function ManufacturingPortalClient() {
       .map((item) => ({
         ...item,
         totalQuantity: roundUpMfgQty(item.totalQuantity, item.unit),
+        variationBreakdown: (item.variationBreakdown || [])
+          .map((v) => ({
+            ...v,
+            totalQuantity: roundUpMfgQty(v.totalQuantity, item.unit),
+          }))
+          .sort((a, b) => a.variationLabel.localeCompare(b.variationLabel)),
         orders: item.orders
           .map((o) => ({
             ...o,
@@ -885,15 +918,27 @@ export default function ManufacturingPortalClient() {
           slotOrdersSet.get(slot)!.add(order.id);
           const itemMap = slotMap.get(slot)!;
           const existing = itemMap.get(key);
+          const varLabel = (uItem.variationLabel || '').trim();
 
           if (existing) {
             existing.totalQuantity += uItem.quantity || 0;
+            if (varLabel) {
+              const vList = existing.variationBreakdown || [];
+              const foundV = vList.find((v) => v.variationLabel.toLowerCase() === varLabel.toLowerCase());
+              if (foundV) {
+                foundV.totalQuantity += uItem.quantity || 0;
+              } else {
+                vList.push({ variationLabel: varLabel, totalQuantity: uItem.quantity || 0 });
+              }
+              existing.variationBreakdown = vList;
+            }
             existing.orders.push({
               orderId: order.id,
               orderCode: orderCodeDisplay,
               customerName: order.customerName || 'Customer',
               slot: slot,
               quantity: uItem.quantity || 0,
+              variationLabel: varLabel || undefined,
               mfgStatus: itemMfgStatus,
               manufacturingDescription: uItem.manufacturingDescription,
             });
@@ -908,6 +953,7 @@ export default function ManufacturingPortalClient() {
               manufacturingUnitName: mfgUnitName,
               packingUnitName: pckUnitName,
               totalQuantity: uItem.quantity || 0,
+              variationBreakdown: varLabel ? [{ variationLabel: varLabel, totalQuantity: uItem.quantity || 0 }] : [],
               orders: [
                 {
                   orderId: order.id,
@@ -915,6 +961,7 @@ export default function ManufacturingPortalClient() {
                   customerName: order.customerName || 'Customer',
                   slot: slot,
                   quantity: uItem.quantity || 0,
+                  variationLabel: varLabel || undefined,
                   mfgStatus: itemMfgStatus,
                   manufacturingDescription: uItem.manufacturingDescription,
                 },
@@ -1694,6 +1741,29 @@ export default function ManufacturingPortalClient() {
 
                     </div>
 
+                    {/* Variation-Wise KG / Quantity Breakdown */}
+                    {item.variationBreakdown && item.variationBreakdown.length > 0 && (
+                      <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200/80 space-y-2">
+                        <p className="text-[10.5px] font-extrabold text-indigo-900 uppercase tracking-wider">
+                          Variation-Wise Cooking Quantity ({item.unit}):
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {item.variationBreakdown.map((vb, vIdx) => (
+                            <div
+                              key={vIdx}
+                              className="bg-white px-3 py-1.5 rounded-lg border border-indigo-200 shadow-2xs flex items-center gap-2 text-xs"
+                            >
+                              <span className="font-bold text-slate-800">{vb.variationLabel}</span>
+                              <span className="text-slate-300">&bull;</span>
+                              <span className="font-mono font-black text-[#02626D]">
+                                {vb.totalQuantity} {item.unit}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Breakdown of Orders requesting this item */}
                     <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
@@ -1710,6 +1780,11 @@ export default function ManufacturingPortalClient() {
                                     <Clock size={10} className="text-amber-600" />
                                     {ord.slot}
                                   </span>
+                                  {ord.variationLabel && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                      {ord.variationLabel}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-[11px] text-slate-500 mt-0.5">{ord.customerName}</p>
                               </div>
@@ -1866,9 +1941,16 @@ export default function ManufacturingPortalClient() {
                                     className="bg-slate-50 p-1.5 rounded-lg border border-slate-200/80 text-[11px] space-y-0.5"
                                   >
                                     <div className="flex items-center justify-between">
-                                      <span className="font-mono font-bold text-slate-800 text-[11px]">
-                                        {ord.orderCode}
-                                      </span>
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        <span className="font-mono font-bold text-slate-800 text-[11px]">
+                                          {ord.orderCode}
+                                        </span>
+                                        {ord.variationLabel && (
+                                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                            {ord.variationLabel}
+                                          </span>
+                                        )}
+                                      </div>
                                       <span className="font-mono font-bold text-teal-700 bg-white px-1.5 py-0.2 rounded border border-teal-100 text-[10px]">
                                         {ord.quantity} {item.unit}
                                       </span>
@@ -1976,6 +2058,11 @@ export default function ManufacturingPortalClient() {
                                 <div className="flex justify-between items-center font-bold text-slate-800">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span>{rawItemName}</span>
+                                    {(item as any).variationLabel && (
+                                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                        {(item as any).variationLabel}
+                                      </span>
+                                    )}
                                     {isBox && (
                                       <span className="text-[10px] font-black px-1.5 py-0.2 rounded bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-2xs">
                                         🎁 Festival Box

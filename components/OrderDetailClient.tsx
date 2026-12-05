@@ -1213,6 +1213,36 @@ export default function OrderDetailClient({ orderId }: Props) {
                               {item.itemCode || 'ITM-001'} • {item.category || 'Sweet'}
                             </p>
 
+                            {/* Per-Product Customisation Details */}
+                            {item.isCustomised && item.itemCustomisation && (
+                              <div className="mt-1.5 p-2 rounded-lg bg-purple-50/70 border border-purple-200/80 text-[10.5px] text-purple-900 space-y-0.5">
+                                <div className="flex items-center justify-between font-bold">
+                                  <span>✨ Product Customisation</span>
+                                  <span>+₹{Number(item.itemCustomisation.totalCustomisationCost || 0).toFixed(2)}</span>
+                                </div>
+                                <p className="text-[10px] text-purple-700">
+                                  {Number(item.itemCustomisation.noOfBoxes || 0) > 0
+                                    ? `${item.itemCustomisation.noOfBoxes}× ${item.itemCustomisation.boxType || 'Custom Box'}`
+                                    : 'Custom Packaging'}
+                                  {Number(item.itemCustomisation.packingBoxesCount || 0) > 0
+                                    ? ` • ${item.itemCustomisation.packingBoxesCount} Packing Boxes`
+                                    : ''}
+                                  {item.itemCustomisation.shrinkType && item.itemCustomisation.shrinkType !== 'None'
+                                    ? ` • Shrink: ${item.itemCustomisation.shrinkType}`
+                                    : ''}
+                                  {item.itemCustomisation.stickerType && item.itemCustomisation.stickerType !== 'None'
+                                    ? ` • Sticker: ${item.itemCustomisation.stickerType}`
+                                    : ''}
+                                  {item.itemCustomisation.hasPacket ? ' • Individual Packets' : ''}
+                                </p>
+                                {item.itemCustomisation.customisationNote && (
+                                  <p className="text-[10px] italic text-purple-800">
+                                    Note: {item.itemCustomisation.customisationNote}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
                             {/* If Festival Box, show sweets breakdown with piece counts and KGs */}
                             {item.isFestivalBox && item.festivalBoxDetails?.itemsBreakdown && (
                               <div className="mt-1.5 p-2 rounded-lg bg-amber-50/70 border border-amber-200/80 space-y-1">
@@ -2488,7 +2518,7 @@ export default function OrderDetailClient({ orderId }: Props) {
           </div>
 
           {/* 1.5. Customer Details */}
-          {(order.customerName || order.customerMobile || order.customerEmail || order.customerAddress || order.deliveryAddress || order.expectedDeliveryDate || order.slot) && (
+          {(order.customerName || order.customerMobile || order.customerEmail || order.customerAddress || order.deliveryAddress) && (
             <div className="text-[10px] pb-1.5 border-b border-dashed border-black space-y-0.5">
               {order.customerName && (
                 <p><span className="font-bold">Customer:</span> {order.customerName}</p>
@@ -2501,12 +2531,6 @@ export default function OrderDetailClient({ orderId }: Props) {
               )}
               {(order.deliveryAddress || order.customerAddress) && (
                 <p><span className="font-bold">Address:</span> {order.deliveryAddress || order.customerAddress}</p>
-              )}
-              {(order.expectedDeliveryDate || order.slot) && (
-                <p>
-                  <span className="font-bold">Delivery:</span>{' '}
-                  {[order.expectedDeliveryDate, (order as any).deliveryTime, order.slot ? `(${order.slot})` : ''].filter(Boolean).join(' ')}
-                </p>
               )}
             </div>
           )}
@@ -2523,11 +2547,10 @@ export default function OrderDetailClient({ orderId }: Props) {
                 const qty = parseFloat(String(it.quantity || it.qty || 1)) || 1;
                 const price = parseFloat(String(it.unitPrice || it.price || 0)) || 0;
                 const lineTotal = parseFloat(String(it.lineTotal || it.amount || 0)) || (qty * price);
-                const varLabel = it.variationLabel ? ` (${it.variationLabel})` : '';
                 return (
                   <div key={idx}>
                     <div className="flex justify-between font-bold">
-                      <span className="truncate">{(it.itemName || it.name || 'Item')}{varLabel}</span>
+                      <span className="truncate">{it.itemName || it.name || 'Item'}</span>
                       <span>₹{lineTotal.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-[9px]">

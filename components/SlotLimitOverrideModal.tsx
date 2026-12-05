@@ -33,6 +33,8 @@ export interface SlotLimitOverrideData {
   lineId?: string;
   selectedVariations?: Array<{ variationName: string; value: string }>;
   variationLabel?: string;
+  isCustomised?: boolean;
+  itemCustomisation?: any;
 }
 
 interface SlotLimitOverrideModalProps {

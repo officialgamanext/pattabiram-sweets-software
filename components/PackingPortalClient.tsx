@@ -1276,12 +1276,8 @@ export default function PackingPortalClient() {
                       
                       {/* Left: Item Info & Badges */}
                       <div className="flex items-center gap-3.5">
-                        <div className="w-12 h-12 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center font-bold text-lg border border-violet-100 flex-shrink-0">
-                          {item.imageUrl ? (
-                            <img src={item.imageUrl} alt={item.itemName} className="w-full h-full object-cover rounded-xl" />
-                          ) : (
-                            <Package size={24} />
-                          )}
+                        <div className="w-12 h-12 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center font-bold text-lg border border-violet-100 flex-shrink-0 overflow-hidden">
+                          <img src={item.imageUrl || '/prd-img.jpeg'} alt={item.itemName} className="w-full h-full object-cover rounded-xl" />
                         </div>
 
                         <div>
@@ -1595,16 +1591,12 @@ export default function PackingPortalClient() {
                             {/* Item Header */}
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex items-start gap-2">
-                                <div className="w-9 h-9 rounded-lg bg-violet-50 text-violet-700 flex items-center justify-center font-bold text-xs border border-violet-100 shrink-0">
-                                  {item.imageUrl ? (
-                                    <img
-                                      src={item.imageUrl}
-                                      alt={item.itemName}
-                                      className="w-full h-full object-cover rounded-lg"
-                                    />
-                                  ) : (
-                                    <Package size={16} />
-                                  )}
+                                <div className="w-9 h-9 rounded-lg bg-violet-50 text-violet-700 flex items-center justify-center font-bold text-xs border border-violet-100 shrink-0 overflow-hidden">
+                                  <img
+                                    src={item.imageUrl || '/prd-img.jpeg'}
+                                    alt={item.itemName}
+                                    className="w-full h-full object-cover rounded-lg"
+                                  />
                                 </div>
                                 <div>
                                   <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-tight">
@@ -2735,13 +2727,11 @@ export default function PackingPortalClient() {
                           </span>
                           {comp ? (
                             <>
-                              {comp.imageUrl && (
-                                <img
-                                  src={comp.imageUrl}
-                                  alt={comp.itemName}
-                                  className="w-7 h-7 object-cover rounded-md mb-1 border border-amber-200"
-                                />
-                              )}
+                              <img
+                                src={comp.imageUrl || '/prd-img.jpeg'}
+                                alt={comp.itemName}
+                                className="w-7 h-7 object-cover rounded-md mb-1 border border-amber-200"
+                              />
                               <span className="text-[10px] font-black text-slate-900 leading-tight line-clamp-2 w-full">
                                 {comp.itemName}
                               </span>

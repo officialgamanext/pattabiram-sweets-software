@@ -1189,7 +1189,7 @@ export default function OrderDetailClient({ orderId }: Props) {
                         <div className="flex items-center gap-3">
                           <div className="relative w-11 h-11 rounded-xl bg-slate-900 overflow-hidden flex-shrink-0 border border-slate-200">
                             <Image
-                              src={item.imageUrl || '/app-icon.png'}
+                              src={item.imageUrl || '/prd-img.jpeg'}
                               alt={item.itemName}
                               fill
                               className="object-cover"

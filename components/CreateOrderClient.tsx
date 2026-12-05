@@ -266,7 +266,7 @@ const ProductCatalogTile = React.memo(function ProductCatalogTile({
         {/* Top Product Image Container */}
         <div className="relative w-full aspect-square rounded-lg bg-slate-50 border border-slate-100/90 overflow-hidden flex items-center justify-center group-hover:scale-[1.02] transition-transform shadow-2xs">
           <Image
-            src={prod.imageUrl || '/app-icon.png'}
+            src={prod.imageUrl || '/prd-img.jpeg'}
             alt={prod.name}
             fill
             className="object-contain p-1"
@@ -3405,19 +3405,13 @@ export default function CreateOrderClient() {
 
                                                 {fill ? (
                                                   <div className="w-full flex flex-col items-center my-1">
-                                                    {fill.imageUrl ? (
-                                                      <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-slate-100 shadow-2xs mb-1">
-                                                        <img
-                                                          src={fill.imageUrl}
-                                                          alt={fill.itemName}
-                                                          className="w-full h-full object-cover"
-                                                        />
-                                                      </div>
-                                                    ) : (
-                                                      <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-900 flex items-center justify-center text-xs font-bold mb-1 shadow-2xs">
-                                                        {fill.itemName?.charAt(0) || '🍬'}
-                                                      </div>
-                                                    )}
+                                                    <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-slate-100 shadow-2xs mb-1">
+                                                      <img
+                                                        src={fill.imageUrl || '/prd-img.jpeg'}
+                                                        alt={fill.itemName}
+                                                        className="w-full h-full object-cover"
+                                                      />
+                                                    </div>
                                                     <p
                                                       className="text-[11px] font-black text-slate-900 truncate w-full group-hover:text-[#02626D] transition-colors"
                                                       title={fill.itemName}
@@ -4995,7 +4989,7 @@ export default function CreateOrderClient() {
             <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
               <div className="relative w-12 h-12 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
                 <Image
-                  src={qtyModalProduct.prod.imageUrl || '/app-icon.png'}
+                  src={qtyModalProduct.prod.imageUrl || '/prd-img.jpeg'}
                   alt={qtyModalProduct.prod.name}
                   fill
                   className="object-contain p-1"
@@ -5435,20 +5429,14 @@ export default function CreateOrderClient() {
                                 </button>
                               </div>
 
-                              {/* Sweet Image or Emoji */}
-                              {fill.imageUrl ? (
-                                <div className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border border-slate-100 shadow-2xs shrink-0 my-0.5">
-                                  <img
-                                    src={fill.imageUrl}
-                                    alt={fill.itemName}
-                                    className="w-full h-full object-cover"
-                                  />
-                                </div>
-                              ) : (
-                                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-100 text-amber-900 flex items-center justify-center text-xs font-bold my-0.5">
-                                  🍬
-                                </div>
-                              )}
+                              {/* Sweet Image */}
+                              <div className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border border-slate-100 shadow-2xs shrink-0 my-0.5">
+                                <img
+                                  src={fill.imageUrl || '/prd-img.jpeg'}
+                                  alt={fill.itemName}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
 
                               {/* Sweet Name & Price */}
                               <div className="w-full min-w-0">
@@ -5914,21 +5902,13 @@ export default function CreateOrderClient() {
                       className="pt-1.5 first:pt-0 flex items-center justify-between gap-3 p-2 rounded-xl hover:bg-teal-50/70 border border-transparent hover:border-teal-200 transition-all cursor-pointer group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {/* Display Image if available */}
-                        {sweet.imageUrl ? (
-                          <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shadow-2xs shrink-0">
-                            <img
-                              src={sweet.imageUrl}
-                              alt={sweet.name}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                        ) : (
-                          /* If no image, display stylish sweet name initial / icon */
-                          <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-900 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-200">
-                            {sweet.name.charAt(0)}
-                          </div>
-                        )}
+                        <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shadow-2xs shrink-0">
+                          <img
+                            src={sweet.imageUrl || '/prd-img.jpeg'}
+                            alt={sweet.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
 
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-900 group-hover:text-[#02626D] transition-colors truncate">

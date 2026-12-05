@@ -879,16 +879,12 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-100 overflow-hidden shrink-0 flex items-center justify-center relative">
-                          {line.imageUrl ? (
-                            <Image
-                              src={line.imageUrl}
-                              alt={line.name || line.itemName || 'Product'}
-                              fill
-                              className="object-contain p-1"
-                            />
-                          ) : (
-                            <Package size={16} className="text-slate-400" />
-                          )}
+                          <Image
+                            src={line.imageUrl || '/prd-img.jpeg'}
+                            alt={line.name || line.itemName || 'Product'}
+                            fill
+                            className="object-contain p-1"
+                          />
                         </div>
 
                         <div>

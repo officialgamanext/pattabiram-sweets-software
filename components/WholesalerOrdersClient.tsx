@@ -2557,16 +2557,12 @@ export default function WholesalerOrdersClient() {
                               {/* Top Details: Image + Title + Code + Rate */}
                               <div className="flex items-start gap-2.5">
                                 <div className="relative w-12 h-12 rounded-lg bg-slate-50 border border-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-                                  {line.imageUrl ? (
-                                    <Image
-                                      src={line.imageUrl}
-                                      alt={line.name}
-                                      fill
-                                      className="object-contain p-1"
-                                    />
-                                  ) : (
-                                    <Package size={20} className="text-slate-400" />
-                                  )}
+                                  <Image
+                                    src={line.imageUrl || '/prd-img.jpeg'}
+                                    alt={line.name}
+                                    fill
+                                    className="object-contain p-1"
+                                  />
                                 </div>
 
                                 <div className="flex-1 min-w-0">
@@ -3392,16 +3388,12 @@ export default function WholesalerOrdersClient() {
                             {/* Top Details: Image + Title + Code + Rate */}
                             <div className="flex items-start gap-2.5">
                               <div className="relative w-12 h-12 rounded-lg bg-slate-50 border border-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-                                {line.imageUrl ? (
-                                  <Image
-                                    src={line.imageUrl}
-                                    alt={line.name}
-                                    fill
-                                    className="object-contain p-1"
-                                  />
-                                ) : (
-                                  <Package size={20} className="text-slate-400" />
-                                )}
+                                <Image
+                                  src={line.imageUrl || '/prd-img.jpeg'}
+                                  alt={line.name}
+                                  fill
+                                  className="object-contain p-1"
+                                />
                               </div>
 
                               <div className="flex-1 min-w-0">

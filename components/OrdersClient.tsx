@@ -3220,7 +3220,7 @@ export default function OrdersClient() {
                     >
                       <div className="flex items-start justify-between gap-1.5 mb-1.5">
                         <div className="relative w-11 h-11 rounded-lg bg-slate-50 border border-slate-100 overflow-hidden flex-shrink-0 group-hover:border-[#02626D]/30">
-                          <Image src={prod.imageUrl || '/app-icon.png'} alt={prod.name} fill className="object-contain p-1" />
+                          <Image src={prod.imageUrl || '/prd-img.jpeg'} alt={prod.name} fill className="object-contain p-1" />
                         </div>
                         {prod.isFavorite && (
                           <span className="p-0.5 rounded-md bg-amber-50 text-amber-500 shadow-2xs" title="Favourite">

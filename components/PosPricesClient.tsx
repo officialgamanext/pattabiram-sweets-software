@@ -588,21 +588,15 @@ export default function PosPricesClient() {
                         {/* Name & Photo */}
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2.5">
-                            {item.imageUrl ? (
-                              <div className="relative w-8 h-8 rounded-lg overflow-hidden border border-slate-200 shrink-0">
-                                <Image
-                                  src={item.imageUrl}
-                                  alt={item.name}
-                                  fill
-                                  sizes="32px"
-                                  className="object-cover"
-                                />
-                              </div>
-                            ) : (
-                              <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                                <Tag size={13} />
-                              </div>
-                            )}
+                            <div className="relative w-8 h-8 rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-50">
+                              <Image
+                                src={item.imageUrl || '/prd-img.jpeg'}
+                                alt={item.name}
+                                fill
+                                sizes="32px"
+                                className="object-cover"
+                              />
+                            </div>
                             <span className="font-extrabold text-slate-900">{item.name}</span>
                           </div>
                         </td>

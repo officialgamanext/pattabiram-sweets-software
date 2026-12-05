@@ -1294,8 +1294,14 @@ export default function ItemsClient() {
                       <td className="py-3 px-4 font-semibold text-slate-900">
                         <div className="flex items-center gap-2.5">
                           {/* Thumbnail Icon container */}
-                          <div className={`w-8 h-8 rounded-lg ${thumbnailBg} border flex items-center justify-center font-bold text-xs flex-shrink-0 shadow-2xs`}>
-                            {item.name.charAt(0)}
+                          <div className="relative w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden flex-shrink-0 shadow-2xs">
+                            <Image
+                              src={item.imageUrl || '/prd-img.jpeg'}
+                              alt={item.name}
+                              fill
+                              sizes="32px"
+                              className="object-cover"
+                            />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -1467,7 +1473,7 @@ export default function ItemsClient() {
                 <div className="flex items-center gap-3">
                   <div className="relative w-14 h-14 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden flex-shrink-0">
                     <Image
-                      src={newItem.imageUrl || '/app-icon.png'}
+                      src={newItem.imageUrl || '/prd-img.jpeg'}
                       alt="Preview"
                       fill
                       className="object-contain p-1"
@@ -1741,7 +1747,7 @@ export default function ItemsClient() {
                 <div className="flex items-center gap-3">
                   <div className="relative w-14 h-14 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden flex-shrink-0">
                     <Image
-                      src={editItemForm.imageUrl || '/app-icon.png'}
+                      src={editItemForm.imageUrl || '/prd-img.jpeg'}
                       alt="Preview"
                       fill
                       className="object-contain p-1"
@@ -2256,7 +2262,7 @@ export default function ItemsClient() {
             <div className="flex items-center justify-center p-2 bg-slate-50 rounded-xl border border-slate-100">
               <div className="relative w-24 h-24 rounded-lg overflow-hidden">
                 <Image
-                  src={viewItem.imageUrl || '/app-icon.png'}
+                  src={viewItem.imageUrl || '/prd-img.jpeg'}
                   alt={viewItem.name}
                   fill
                   className="object-contain"

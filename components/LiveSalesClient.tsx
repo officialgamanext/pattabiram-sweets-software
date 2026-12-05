@@ -811,7 +811,7 @@ export default function LiveSalesClient() {
                       <div className="flex items-start gap-2 mb-1.5 relative">
                         <div className="relative w-10 h-10 rounded-lg bg-slate-50 border border-slate-100 overflow-hidden flex-shrink-0 group-hover:border-teal-200">
                           <Image
-                            src={prod.imageUrl || '/app-icon.png'}
+                            src={prod.imageUrl || '/prd-img.jpeg'}
                             alt={prod.name}
                             fill
                             className="object-contain p-1"

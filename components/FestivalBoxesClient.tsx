@@ -925,17 +925,11 @@ function SimulatorModal({
                     >
                       {fill ? (
                         <div className="w-full h-full flex flex-col items-center justify-between">
-                          {fill.imageUrl ? (
-                            <img
-                              src={fill.imageUrl}
-                              alt={fill.itemName}
-                              className="w-7 h-7 sm:w-8 sm:h-8 object-cover rounded-md shadow-2xs"
-                            />
-                          ) : (
-                            <div className="w-6 h-6 rounded-md bg-amber-200/80 text-amber-900 font-bold text-[10px] flex items-center justify-center">
-                              🍬
-                            </div>
-                          )}
+                          <img
+                            src={fill.imageUrl || '/prd-img.jpeg'}
+                            alt={fill.itemName}
+                            className="w-7 h-7 sm:w-8 sm:h-8 object-cover rounded-md shadow-2xs"
+                          />
                           <span className="text-[10px] font-bold text-slate-800 line-clamp-1 w-full truncate">
                             {fill.itemName}
                           </span>

@@ -1664,12 +1664,8 @@ export default function ManufacturingPortalClient() {
                       
                       {/* Left: Item Info & Badges */}
                       <div className="flex items-center gap-3.5">
-                        <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-lg border border-teal-100 flex-shrink-0">
-                          {item.imageUrl ? (
-                            <img src={item.imageUrl} alt={item.itemName} className="w-full h-full object-cover rounded-xl" />
-                          ) : (
-                            <ChefHat size={24} />
-                          )}
+                        <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-lg border border-teal-100 flex-shrink-0 overflow-hidden">
+                          <img src={item.imageUrl || '/prd-img.jpeg'} alt={item.itemName} className="w-full h-full object-cover rounded-xl" />
                         </div>
 
                         <div>
@@ -1876,16 +1872,12 @@ export default function ManufacturingPortalClient() {
                             {/* Item Header */}
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex items-start gap-2">
-                                <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-xs border border-teal-100 shrink-0">
-                                  {item.imageUrl ? (
-                                    <img
-                                      src={item.imageUrl}
-                                      alt={item.itemName}
-                                      className="w-full h-full object-cover rounded-lg"
-                                    />
-                                  ) : (
-                                    <ChefHat size={16} />
-                                  )}
+                                <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-xs border border-teal-100 shrink-0 overflow-hidden">
+                                  <img
+                                    src={item.imageUrl || '/prd-img.jpeg'}
+                                    alt={item.itemName}
+                                    className="w-full h-full object-cover rounded-lg"
+                                  />
                                 </div>
                                 <div>
                                   <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-tight">

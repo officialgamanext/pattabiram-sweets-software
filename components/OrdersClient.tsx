@@ -479,6 +479,7 @@ export default function OrdersClient() {
       const pckNote = (it.packingDescription || it.pckDesc || '').trim();
       return {
         name: it.itemName || it.name || it.item || 'Item',
+        variationLabel: it.variationLabel || '',
         qty: qty,
         unit: it.unit || 'kg',
         price: price,

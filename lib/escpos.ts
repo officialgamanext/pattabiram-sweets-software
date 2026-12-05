@@ -6,6 +6,7 @@
 
 export interface ReceiptItem {
   name: string;
+  variationLabel?: string;
   qty: number;
   unit?: string;
   price: number;
@@ -470,13 +471,49 @@ export function generateReceiptEscPos(
   builder.textLineCentered(`Bill: ${cleanAscii(data.billNo)}  |  ${dateStr} ${timeStr}`);
   builder.drawLine('-');
 
+  // 1.5. CUSTOMER DETAILS
+  const custName = cleanAscii(data.customerName || '');
+  const custPhone = cleanAscii(data.customerPhone || '');
+  const custEmail = cleanAscii(data.customerEmail || '');
+  const custAddr = cleanAscii(data.customerAddress || data.deliveryAddress || '');
+  const deliveryParts = [
+    data.deliveryDate ? cleanAscii(data.deliveryDate) : '',
+    data.deliveryTime ? cleanAscii(data.deliveryTime) : '',
+    data.slot ? `(${cleanAscii(data.slot)})` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (custName || (custPhone && custPhone !== '-') || custEmail || custAddr || deliveryParts) {
+    builder.alignLeft();
+    if (custName) {
+      builder.bold(true).textLineWrapped(`Customer: ${custName}`).bold(false);
+    }
+    if (custPhone && custPhone !== '-') {
+      builder.textLineWrapped(`Phone: ${custPhone}`);
+    }
+    if (custEmail) {
+      builder.textLineWrapped(`Email: ${custEmail}`);
+    }
+    if (custAddr) {
+      builder.textLineWrapped(`Address: ${custAddr}`);
+    }
+    if (deliveryParts) {
+      builder.textLineWrapped(`Delivery: ${deliveryParts}`);
+    }
+    builder.drawLine('-');
+  }
+
   // 2. SELECTED ITEMS
   if (is2Inch) {
     // 2-inch Table Header: 2-line layout
     builder.bold(true).row2('ITEM / QTY & RATE', 'TOTAL').bold(false).drawLine('-');
 
     data.items.forEach((item) => {
-      const cleanName = cleanAscii(item.name);
+      const fullItemName = item.variationLabel
+        ? `${item.name} (${item.variationLabel})`
+        : item.name;
+      const cleanName = cleanAscii(fullItemName);
       builder.textLineWrapped(cleanName);
       const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
       const priceStr = item.price > 0 ? ` @ Rs.${item.price.toFixed(2)}` : '';
@@ -494,7 +531,10 @@ export function generateReceiptEscPos(
     builder.textLine(`${hName}${hQty}${hRate}${hTotal}`).bold(false).drawLine('-');
 
     data.items.forEach((item) => {
-      const cleanName = cleanAscii(item.name);
+      const fullItemName = item.variationLabel
+        ? `${item.name} (${item.variationLabel})`
+        : item.name;
+      const cleanName = cleanAscii(fullItemName);
       const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
       const qtyText = `${item.qty}${unitStr}`;
       const rateText = item.price > 0 ? item.price.toFixed(2) : '—';

@@ -30,6 +30,9 @@ export interface SlotLimitOverrideData {
   bookedQty: number;
   manufacturingDescription?: string;
   packingDescription?: string;
+  lineId?: string;
+  selectedVariations?: Array<{ variationName: string; value: string }>;
+  variationLabel?: string;
 }
 
 interface SlotLimitOverrideModalProps {

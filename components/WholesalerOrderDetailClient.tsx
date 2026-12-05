@@ -1273,6 +1273,21 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                   </div>
                 </div>
 
+                {/* 1.5. Customer / Wholesaler Details */}
+                {(order.wholesalerName || order.companyName || order.wholesalerMobile || order.deliveryAddress) && (
+                  <div className="text-[9px] text-slate-700 pb-1.5 border-b border-dashed border-slate-300 space-y-0.5">
+                    {(order.wholesalerName || order.companyName) && (
+                      <p><span className="font-bold">Customer:</span> {order.wholesalerName}{order.companyName ? ` (${order.companyName})` : ''}</p>
+                    )}
+                    {order.wholesalerMobile && (
+                      <p><span className="font-bold">Phone:</span> {order.wholesalerMobile}</p>
+                    )}
+                    {order.deliveryAddress && (
+                      <p><span className="font-bold">Address:</span> {order.deliveryAddress}</p>
+                    )}
+                  </div>
+                )}
+
                 {/* 2. Selected Items */}
                 <div className="py-1 border-b border-dashed border-slate-300">
                   <div className="flex justify-between font-bold pb-1 border-b border-slate-200 text-slate-600">
@@ -1419,6 +1434,21 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
             Bill No: {order.orderId} &bull; {order.orderDate || '—'}
           </div>
         </div>
+
+        {/* 1.5. Customer / Wholesaler Details */}
+        {(order.wholesalerName || order.companyName || order.wholesalerMobile || order.deliveryAddress) && (
+          <div className="text-[10px] pb-1.5 border-b border-dashed border-black space-y-0.5">
+            {(order.wholesalerName || order.companyName) && (
+              <p><span className="font-bold">Customer:</span> {order.wholesalerName}{order.companyName ? ` (${order.companyName})` : ''}</p>
+            )}
+            {order.wholesalerMobile && (
+              <p><span className="font-bold">Phone:</span> {order.wholesalerMobile}</p>
+            )}
+            {order.deliveryAddress && (
+              <p><span className="font-bold">Address:</span> {order.deliveryAddress}</p>
+            )}
+          </div>
+        )}
 
         {/* 2. Selected Items */}
         <div className="border-b border-dashed border-black pb-2">

@@ -121,6 +121,8 @@ export interface OrderItemLine {
   isFestivalBox?: boolean;
   festivalBoxName?: string;
   festivalBoxDetails?: any;
+  selectedVariations?: Array<{ variationName: string; value: string }>;
+  variationLabel?: string;
 }
 
 export function isFestivalBoxItem(item: OrderItemLine | any): boolean {
@@ -149,6 +151,11 @@ export interface ItemMasterOption {
   unit: string;
   imageUrl?: string;
   isFavorite?: boolean;
+  variations?: Array<{
+    variationId: string;
+    variationName: string;
+    values: string[];
+  }>;
   slotAllowedWeights?: {
     '9:00 AM - 12:00 PM'?: number;
     '12:00 PM - 3:00 PM'?: number;
@@ -192,17 +199,19 @@ export interface UtilityOption {
 interface ProductCatalogTileProps {
   prod: ItemMasterOption;
   addedItem?: OrderItemLine;
+  addedLines?: OrderItemLine[];
   isCustomisation: boolean;
   numericNoOfBoxes: number;
   packetCostPerBox: number;
-  onOpenQtyModal: (prod: ItemMasterOption, isEdit: boolean) => void;
-  onRemoveItem: (prodId: string) => void;
-  onTogglePacket: (prodId: string) => void;
+  onOpenQtyModal: (prod: ItemMasterOption, isEdit: boolean, targetLineId?: string) => void;
+  onRemoveItem: (lineKey: string) => void;
+  onTogglePacket: (lineKey: string) => void;
 }
 
 const ProductCatalogTile = React.memo(function ProductCatalogTile({
   prod,
   addedItem,
+  addedLines = [],
   isCustomisation,
   numericNoOfBoxes,
   packetCostPerBox,
@@ -210,17 +219,20 @@ const ProductCatalogTile = React.memo(function ProductCatalogTile({
   onRemoveItem,
   onTogglePacket,
 }: ProductCatalogTileProps) {
-  const isAdded = Boolean(addedItem);
+  const linesToRender = addedLines.length > 0 ? addedLines : (addedItem ? [addedItem] : []);
+  const isAdded = linesToRender.length > 0;
+  const activeVariations = (prod.variations || []).filter((v) => v.variationName && Array.isArray(v.values) && v.values.length > 0);
+  const hasVariations = activeVariations.length > 0;
 
   return (
     <div
       onClick={() => {
-        if (!addedItem) {
+        if (!isAdded) {
           onOpenQtyModal(prod, false);
         }
       }}
       className={`group relative rounded-xl p-2 flex flex-col justify-between transition-all duration-150 select-none ${
-        !addedItem ? 'cursor-pointer hover:scale-[1.01] active:scale-[0.99]' : ''
+        !isAdded ? 'cursor-pointer hover:scale-[1.01] active:scale-[0.99]' : ''
       } ${
         isAdded
           ? 'bg-[#02626D]/[0.03] border-2 border-[#02626D] shadow-sm ring-1 ring-[#02626D]/20'
@@ -244,6 +256,16 @@ const ProductCatalogTile = React.memo(function ProductCatalogTile({
               title="Favourite Product"
             >
               <Star size={11} className="fill-amber-400 text-amber-400" />
+            </span>
+          )}
+
+          {hasVariations && (
+            <span
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-indigo-600/90 text-white text-[9px] font-bold shadow-2xs"
+              title={activeVariations.map((v) => v.variationName).join(', ')}
+            >
+              {activeVariations.map((v) => v.variationName).join(' / ')}
             </span>
           )}
         </div>
@@ -271,88 +293,111 @@ const ProductCatalogTile = React.memo(function ProductCatalogTile({
       </div>
 
       {/* SAVED STATE: Edit (Left), Quantity Display (Middle), Delete (Right) & Packet Toggle */}
-      {addedItem && (
+      {isAdded && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mt-1.5 pt-1 border-t border-slate-200/80 space-y-1"
+          className="mt-1.5 pt-1 border-t border-slate-200/80 space-y-1.5"
         >
-          <div className="flex items-center justify-between gap-1 bg-white p-1 rounded-lg border border-slate-300 shadow-2xs">
-            {/* Left: Edit Icon Button */}
+          {linesToRender.map((line) => {
+            const lineKey = line.lineId || line.itemId;
+            return (
+              <div key={lineKey} className="space-y-1">
+                {line.variationLabel && (
+                  <div className="text-[9.5px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5 truncate text-center">
+                    {line.variationLabel}
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-1 bg-white p-1 rounded-lg border border-slate-300 shadow-2xs">
+                  {/* Left: Edit Icon Button */}
+                  <button
+                    type="button"
+                    onClick={() => onOpenQtyModal(prod, true, lineKey)}
+                    className="w-6 h-6 flex items-center justify-center rounded-md bg-slate-100 hover:bg-[#02626D] hover:text-white text-slate-700 transition-colors cursor-pointer active:scale-90"
+                    title="Edit Quantity / Variation"
+                  >
+                    <Pencil size={11} />
+                  </button>
+
+                  {/* Middle: Quantity Display */}
+                  <div
+                    onClick={() => onOpenQtyModal(prod, true, lineKey)}
+                    className="flex flex-col items-center justify-center cursor-pointer hover:opacity-80 px-1"
+                    title="Click to edit quantity"
+                  >
+                    <span className="text-xs font-black text-[#02626D] leading-tight">
+                      {line.quantity} <span className="text-[9px] font-bold text-slate-500">{line.unit}</span>
+                    </span>
+                    <span className="text-[9px] text-slate-400 font-bold leading-none">
+                      ₹{line.lineTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+
+                  {/* Right: Delete Icon Button */}
+                  <button
+                    type="button"
+                    onClick={() => onRemoveItem(lineKey)}
+                    className="w-6 h-6 flex items-center justify-center rounded-md bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition-colors cursor-pointer active:scale-90"
+                    title="Delete Item"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+
+                {/* Packet Toggle on Tile */}
+                <button
+                  type="button"
+                  onClick={() => onTogglePacket(lineKey)}
+                  className={`w-full py-0.5 px-1.5 rounded-lg text-[9px] font-bold flex items-center justify-between transition-all cursor-pointer ${
+                    line.hasPacket
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                  title={line.hasPacket ? 'Packet packing enabled' : 'Packet packing disabled'}
+                >
+                  <span className="truncate">
+                    {isCustomisation && numericNoOfBoxes > 0 && packetCostPerBox > 0
+                      ? `Packet (+₹${numericNoOfBoxes * packetCostPerBox})`
+                      : `Packet: ${line.hasPacket ? 'Yes' : 'No'}`}
+                  </span>
+                  {line.hasPacket ? (
+                    <Check size={9} className="shrink-0 text-emerald-700" />
+                  ) : (
+                    <X size={9} className="shrink-0 text-slate-400" />
+                  )}
+                </button>
+
+                {/* Notes display on tile */}
+                {(line.manufacturingDescription || line.packingDescription) && (
+                  <div
+                    onClick={() => onOpenQtyModal(prod, true, lineKey)}
+                    className="pt-0.5 space-y-0.5 cursor-pointer"
+                    title="Click to edit notes & quantity"
+                  >
+                    {line.manufacturingDescription && (
+                      <div className="text-[8.5px] font-medium text-amber-800 bg-amber-50/80 border border-amber-200/70 rounded px-1 py-0.2 truncate">
+                        <span className="font-bold">Mfg:</span> {line.manufacturingDescription}
+                      </div>
+                    )}
+                    {line.packingDescription && (
+                      <div className="text-[8.5px] font-medium text-blue-800 bg-blue-50/80 border border-blue-200/70 rounded px-1 py-0.2 truncate">
+                        <span className="font-bold">Pck:</span> {line.packingDescription}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {hasVariations && (
             <button
               type="button"
-              onClick={() => onOpenQtyModal(prod, true)}
-              className="w-6 h-6 flex items-center justify-center rounded-md bg-slate-100 hover:bg-[#02626D] hover:text-white text-slate-700 transition-colors cursor-pointer active:scale-90"
-              title="Edit Quantity"
+              onClick={() => onOpenQtyModal(prod, false)}
+              className="w-full py-1 px-2 rounded-lg text-[10px] font-bold text-[#02626D] bg-[#02626D]/10 hover:bg-[#02626D]/20 border border-[#02626D]/25 flex items-center justify-center gap-1 cursor-pointer transition-colors"
             >
-              <Pencil size={11} />
+              <Plus size={11} />
+              <span>Add Another Variation</span>
             </button>
-
-            {/* Middle: Quantity Display */}
-            <div
-              onClick={() => onOpenQtyModal(prod, true)}
-              className="flex flex-col items-center justify-center cursor-pointer hover:opacity-80 px-1"
-              title="Click to edit quantity"
-            >
-              <span className="text-xs font-black text-[#02626D] leading-tight">
-                {addedItem.quantity} <span className="text-[9px] font-bold text-slate-500">{addedItem.unit}</span>
-              </span>
-              <span className="text-[9px] text-slate-400 font-bold leading-none">
-                ₹{addedItem.lineTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-              </span>
-            </div>
-
-            {/* Right: Delete Icon Button */}
-            <button
-              type="button"
-              onClick={() => onRemoveItem(prod.id)}
-              className="w-6 h-6 flex items-center justify-center rounded-md bg-red-50 hover:bg-red-600 text-red-600 hover:text-white transition-colors cursor-pointer active:scale-90"
-              title="Delete Item"
-            >
-              <Trash2 size={11} />
-            </button>
-          </div>
-
-          {/* Packet Toggle on Tile */}
-          <button
-            type="button"
-            onClick={() => onTogglePacket(prod.id)}
-            className={`w-full py-0.5 px-1.5 rounded-lg text-[9px] font-bold flex items-center justify-between transition-all cursor-pointer ${
-              addedItem.hasPacket
-                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-            title={addedItem.hasPacket ? 'Packet packing enabled' : 'Packet packing disabled'}
-          >
-            <span className="truncate">
-              {isCustomisation && numericNoOfBoxes > 0 && packetCostPerBox > 0
-                ? `Packet (+₹${numericNoOfBoxes * packetCostPerBox})`
-                : `Packet: ${addedItem.hasPacket ? 'Yes' : 'No'}`}
-            </span>
-            {addedItem.hasPacket ? (
-              <Check size={9} className="shrink-0 text-emerald-700" />
-            ) : (
-              <X size={9} className="shrink-0 text-slate-400" />
-            )}
-          </button>
-
-          {/* Notes display on tile */}
-          {(addedItem.manufacturingDescription || addedItem.packingDescription) && (
-            <div
-              onClick={() => onOpenQtyModal(prod, true)}
-              className="pt-0.5 space-y-0.5 cursor-pointer"
-              title="Click to edit notes & quantity"
-            >
-              {addedItem.manufacturingDescription && (
-                <div className="text-[8.5px] font-medium text-amber-800 bg-amber-50/80 border border-amber-200/70 rounded px-1 py-0.2 truncate">
-                  <span className="font-bold">Mfg:</span> {addedItem.manufacturingDescription}
-                </div>
-              )}
-              {addedItem.packingDescription && (
-                <div className="text-[8.5px] font-medium text-blue-800 bg-blue-50/80 border border-blue-200/70 rounded px-1 py-0.2 truncate">
-                  <span className="font-bold">Pck:</span> {addedItem.packingDescription}
-                </div>
-              )}
-            </div>
           )}
         </div>
       )}
@@ -537,10 +582,12 @@ export default function CreateOrderClient() {
     prod: ItemMasterOption;
     existingQty?: number;
     isEdit?: boolean;
+    targetLineId?: string;
   } | null>(null);
   const [modalQuantityInput, setModalQuantityInput] = useState<string>('');
   const [modalMfgNote, setModalMfgNote] = useState<string>('');
   const [modalPckNote, setModalPckNote] = useState<string>('');
+  const [modalSelectedVariations, setModalSelectedVariations] = useState<Record<string, string>>({});
 
   // Slot Categories & Live Capacity Tracking
   const [slotCategories, setSlotCategories] = useState<SlotCategory[]>([]);
@@ -795,6 +842,8 @@ export default function CreateOrderClient() {
               isFestivalBox: isFest,
               festivalBoxName: fBoxName,
               festivalBoxDetails: fbd,
+              selectedVariations: Array.isArray(it.selectedVariations) ? it.selectedVariations : undefined,
+              variationLabel: it.variationLabel || '',
             };
           });
           setOrderItems(loadedOrderItems);
@@ -946,6 +995,7 @@ export default function CreateOrderClient() {
           unit: data.unit || 'KG',
           imageUrl: data.imageUrl || '',
           isFavorite: Boolean(data.isFavorite),
+          variations: Array.isArray(data.variations) ? data.variations : [],
           slotAllowedWeights: data.slotAllowedWeights || undefined,
         };
       });
@@ -1298,16 +1348,22 @@ export default function CreateOrderClient() {
     }
 
     setOrderItems((prev) => {
-      const existing = prev.find((it) => it.itemId === authData.itemId);
+      const targetKey = authData.lineId;
+      const existing = targetKey
+        ? prev.find((it) => (it.lineId || it.itemId) === targetKey)
+        : prev.find((it) => it.itemId === authData.itemId && (it.variationLabel || '') === (authData.variationLabel || ''));
       if (existing) {
+        const existingKey = existing.lineId || existing.itemId;
         return prev.map((it) =>
-          it.itemId === authData.itemId
+          (it.lineId || it.itemId) === existingKey
             ? {
                 ...it,
                 quantity: authData.requestedQty,
                 lineTotal: Math.round(authData.requestedQty * it.unitPrice * 100) / 100,
                 manufacturingDescription: authData.manufacturingDescription !== undefined ? authData.manufacturingDescription : it.manufacturingDescription,
                 packingDescription: authData.packingDescription !== undefined ? authData.packingDescription : it.packingDescription,
+                selectedVariations: authData.selectedVariations ?? it.selectedVariations,
+                variationLabel: authData.variationLabel !== undefined ? authData.variationLabel : it.variationLabel,
               }
             : it
         );
@@ -1330,6 +1386,8 @@ export default function CreateOrderClient() {
             packetCharge: 0,
             manufacturingDescription: authData.manufacturingDescription || '',
             packingDescription: authData.packingDescription || '',
+            selectedVariations: authData.selectedVariations,
+            variationLabel: authData.variationLabel || '',
           },
         ];
       }
@@ -1337,13 +1395,28 @@ export default function CreateOrderClient() {
   };
 
   // Quantity Modal Open & Save Handlers
-  const handleOpenQtyModal = useCallback((prod: ItemMasterOption, isEdit: boolean) => {
-    const existing = orderItems.find((it) => it.itemId === prod.id);
+  const handleOpenQtyModal = useCallback((prod: ItemMasterOption, isEdit: boolean, targetLineId?: string) => {
+    const existing = targetLineId
+      ? orderItems.find((it) => (it.lineId || it.itemId) === targetLineId)
+      : (isEdit ? orderItems.find((it) => it.itemId === prod.id) : undefined);
+
     setQtyModalProduct({
       prod,
       existingQty: existing?.quantity,
       isEdit,
+      targetLineId: existing ? (existing.lineId || existing.itemId) : targetLineId,
     });
+
+    const initialVars: Record<string, string> = {};
+    if (isEdit && existing?.selectedVariations) {
+      existing.selectedVariations.forEach((sv) => {
+        if (sv.variationName && sv.value) {
+          initialVars[sv.variationName] = sv.value;
+        }
+      });
+    }
+    setModalSelectedVariations(initialVars);
+
     // By default for new items, do NOT pre-fill any number like 1!
     setModalQuantityInput(isEdit && existing?.quantity ? String(existing.quantity) : '');
     setModalMfgNote(existing?.manufacturingDescription || '');
@@ -1352,13 +1425,28 @@ export default function CreateOrderClient() {
 
   const handleSaveModalQuantity = useCallback(() => {
     if (!qtyModalProduct) return;
+    const { prod, isEdit, targetLineId } = qtyModalProduct;
+
+    // Validate variations if the product has variations configured
+    const activeVariations = (prod.variations || []).filter(
+      (v) => v.variationName && Array.isArray(v.values) && v.values.length > 0
+    );
+    const selectedVarsArr: Array<{ variationName: string; value: string }> = [];
+    for (const v of activeVariations) {
+      const chosen = modalSelectedVariations[v.variationName]?.trim();
+      if (!chosen) {
+        toast.warning('Select Variation', `Please select a ${v.variationName} for ${prod.name}.`);
+        return;
+      }
+      selectedVarsArr.push({ variationName: v.variationName, value: chosen });
+    }
+    const variationLabel = selectedVarsArr.map((sv) => `${sv.variationName}: ${sv.value}`).join(', ');
+
     const qtyVal = parseFloat(modalQuantityInput);
     if (!qtyVal || qtyVal <= 0 || isNaN(qtyVal)) {
       toast.error('Invalid Quantity', 'Please enter a valid quantity greater than 0.');
       return;
     }
-
-    const { prod } = qtyModalProduct;
 
     // Check slot capacity limit
     const check = checkSlotExceeded(prod.id, prod.name, qtyVal);
@@ -1367,6 +1455,7 @@ export default function CreateOrderClient() {
       setModalQuantityInput('');
       setModalMfgNote('');
       setModalPckNote('');
+      setModalSelectedVariations({});
       setSlotOverrideModalData({
         categoryId: check.cat.id,
         categoryName: check.cat.name,
@@ -1383,26 +1472,38 @@ export default function CreateOrderClient() {
         bookedQty: check.bookedQty,
         manufacturingDescription: modalMfgNote.trim(),
         packingDescription: modalPckNote.trim(),
+        lineId: isEdit ? targetLineId : undefined,
+        selectedVariations: selectedVarsArr.length > 0 ? selectedVarsArr : undefined,
+        variationLabel: variationLabel || undefined,
       });
       return;
     }
 
     // Capacity is available: Add or update item
-    const existing = orderItems.find((it) => it.itemId === prod.id);
+    const existing = isEdit && targetLineId
+      ? orderItems.find((it) => (it.lineId || it.itemId) === targetLineId)
+      : orderItems.find((it) => it.itemId === prod.id && (it.variationLabel || '') === variationLabel);
+
     if (existing) {
+      const existingKey = existing.lineId || existing.itemId;
       setOrderItems((prev) =>
         prev.map((it) => {
-          if (it.itemId !== prod.id) return it;
+          if ((it.lineId || it.itemId) !== existingKey) return it;
           return {
             ...it,
             quantity: qtyVal,
             lineTotal: Math.round(qtyVal * it.unitPrice * 100) / 100,
             manufacturingDescription: modalMfgNote.trim(),
             packingDescription: modalPckNote.trim(),
+            selectedVariations: selectedVarsArr.length > 0 ? selectedVarsArr : undefined,
+            variationLabel: variationLabel || '',
           };
         })
       );
-      toast.success('Quantity Updated', `Updated ${prod.name} quantity to ${qtyVal} ${prod.unit}.`);
+      toast.success(
+        isEdit ? 'Item Updated' : 'Quantity Updated',
+        `Updated ${prod.name}${variationLabel ? ` (${variationLabel})` : ''} to ${qtyVal} ${prod.unit}.`
+      );
     } else {
       const uniqueLineId = `line-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
       const newLine: OrderItemLine = {
@@ -1420,22 +1521,28 @@ export default function CreateOrderClient() {
         packetCharge: 0,
         manufacturingDescription: modalMfgNote.trim(),
         packingDescription: modalPckNote.trim(),
+        selectedVariations: selectedVarsArr.length > 0 ? selectedVarsArr : undefined,
+        variationLabel: variationLabel || '',
       };
       setOrderItems((prev) => [...prev, newLine]);
-      toast.success('Item Added', `Added ${qtyVal} ${prod.unit} of ${prod.name}.`);
+      toast.success(
+        'Item Added',
+        `Added ${qtyVal} ${prod.unit} of ${prod.name}${variationLabel ? ` (${variationLabel})` : ''}.`
+      );
     }
 
     setQtyModalProduct(null);
     setModalQuantityInput('');
     setModalMfgNote('');
     setModalPckNote('');
-  }, [qtyModalProduct, modalQuantityInput, modalMfgNote, modalPckNote, checkSlotExceeded, orderItems, orderSlot, effectiveTargetDate]);
+    setModalSelectedVariations({});
+  }, [qtyModalProduct, modalQuantityInput, modalMfgNote, modalPckNote, modalSelectedVariations, checkSlotExceeded, orderItems, orderSlot, effectiveTargetDate]);
 
   // Inline Note Changer for Cart Items
-  const handleItemNoteChange = useCallback((itemId: string, type: 'mfg' | 'pck', val: string) => {
+  const handleItemNoteChange = useCallback((lineKey: string, type: 'mfg' | 'pck', val: string) => {
     setOrderItems((prev) =>
       prev.map((it) => {
-        if (it.itemId !== itemId) return it;
+        if ((it.lineId || it.itemId) !== lineKey) return it;
         return {
           ...it,
           manufacturingDescription: type === 'mfg' ? val : it.manufacturingDescription,
@@ -1446,16 +1553,16 @@ export default function CreateOrderClient() {
   }, []);
 
   // Summary Quantity Modifier
-  const handleSummaryQuantityChange = useCallback((itemId: string, newQty: number) => {
+  const handleSummaryQuantityChange = useCallback((lineKey: string, newQty: number) => {
     const safeQty = Math.max(0, Math.round(newQty * 100) / 100);
 
     if (safeQty <= 0) {
-      setOrderItems((prev) => prev.filter((it) => it.itemId !== itemId));
+      setOrderItems((prev) => prev.filter((it) => (it.lineId || it.itemId) !== lineKey));
       return;
     }
 
-    const prod = itemsMaster.find((p) => p.id === itemId);
-    const existingItem = orderItems.find((it) => it.itemId === itemId);
+    const existingItem = orderItems.find((it) => (it.lineId || it.itemId) === lineKey);
+    const prod = existingItem ? itemsMaster.find((p) => p.id === existingItem.itemId) : undefined;
 
     if (safeQty > (existingItem?.quantity || 0) && prod) {
       const check = checkSlotExceeded(prod.id, prod.name, safeQty);
@@ -1474,6 +1581,9 @@ export default function CreateOrderClient() {
           date: effectiveTargetDate || 'Selected Date',
           maxLimit: check.maxLimit,
           bookedQty: check.bookedQty,
+          lineId: lineKey,
+          selectedVariations: existingItem?.selectedVariations,
+          variationLabel: existingItem?.variationLabel,
         });
         return;
       }
@@ -1481,7 +1591,7 @@ export default function CreateOrderClient() {
 
     setOrderItems((prev) =>
       prev.map((item) => {
-        if (item.itemId !== itemId) return item;
+        if ((item.lineId || item.itemId) !== lineKey) return item;
         const newTotal = Math.round(safeQty * item.unitPrice * 100) / 100;
         if (isFestivalBoxItem(item) && item.festivalBoxDetails) {
           const fbd = item.festivalBoxDetails;
@@ -1525,14 +1635,14 @@ export default function CreateOrderClient() {
     );
   }, [itemsMaster, orderItems, checkSlotExceeded, orderSlot, effectiveTargetDate]);
 
-  const handleSummaryRemoveItem = useCallback((itemId: string) => {
-    setOrderItems((prev) => prev.filter((it) => it.itemId !== itemId));
+  const handleSummaryRemoveItem = useCallback((lineKey: string) => {
+    setOrderItems((prev) => prev.filter((it) => (it.lineId || it.itemId) !== lineKey));
   }, []);
 
-  const handleToggleItemPacket = useCallback((itemId: string) => {
+  const handleToggleItemPacket = useCallback((lineKey: string) => {
     setOrderItems((prev) =>
       prev.map((item) => {
-        if (item.itemId !== itemId) return item;
+        if ((item.lineId || item.itemId) !== lineKey) return item;
         const nextPacket = !item.hasPacket;
         return {
           ...item,
@@ -2183,6 +2293,8 @@ export default function CreateOrderClient() {
               isFestivalBox: isFest,
               festivalBoxName: item.festivalBoxName || '',
               festivalBoxDetails: item.festivalBoxDetails || null,
+              selectedVariations: item.selectedVariations || [],
+              variationLabel: item.variationLabel || '',
             };
           }),
           totalItems: validItems.length,
@@ -2440,6 +2552,7 @@ export default function CreateOrderClient() {
       const pckNote = (it.packingDescription || it.pckDesc || '').trim();
       return {
         name: it.itemName || it.name || it.item || 'Item',
+        variationLabel: it.variationLabel || '',
         qty: qty,
         unit: it.unit || 'kg',
         price: price,
@@ -3544,13 +3657,15 @@ export default function CreateOrderClient() {
                   <div className="space-y-4">
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3">
                       {paginatedProductTiles.map((prod) => {
-                        const addedItem = orderItems.find((it) => it.itemId === prod.id);
+                        const addedLines = orderItems.filter((it) => it.itemId === prod.id);
+                        const addedItem = addedLines[0];
 
                         return (
                           <ProductCatalogTile
                             key={prod.id}
                             prod={prod}
                             addedItem={addedItem}
+                            addedLines={addedLines}
                             isCustomisation={isCustomisation}
                             numericNoOfBoxes={numericNoOfBoxes}
                             packetCostPerBox={packetCostPerBox}
@@ -3640,14 +3755,22 @@ export default function CreateOrderClient() {
                 </div>
               ) : (
                 <div className="max-h-56 overflow-y-auto space-y-2 pr-0.5 no-scrollbar divide-y divide-slate-100">
-                  {orderItems.map((item) => (
-                    <div key={item.lineId || item.itemId} className="pt-2 first:pt-0 space-y-1">
+                  {orderItems.map((item) => {
+                    const lineKey = item.lineId || item.itemId;
+                    const matchedProd = itemsMaster.find((p) => p.id === item.itemId);
+                    return (
+                    <div key={lineKey} className="pt-2 first:pt-0 space-y-1">
                       <div className="flex items-start justify-between gap-1.5">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-xs font-bold text-slate-900 truncate" title={item.itemName}>
                               {item.itemName}
                             </span>
+                            {item.variationLabel && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                {item.variationLabel}
+                              </span>
+                            )}
                             {isFestivalBoxItem(item) && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <button
@@ -3673,7 +3796,7 @@ export default function CreateOrderClient() {
                             {/* Packet toggle beside item name */}
                             <button
                               type="button"
-                              onClick={() => handleToggleItemPacket(item.itemId)}
+                              onClick={() => handleToggleItemPacket(lineKey)}
                               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-bold border transition-all cursor-pointer shrink-0 ${
                                 item.hasPacket
                                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 shadow-2xs'
@@ -3704,14 +3827,26 @@ export default function CreateOrderClient() {
                             ₹{item.unitPrice} / {item.unit}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleSummaryRemoveItem(item.itemId)}
-                          className="text-slate-400 hover:text-red-500 p-0.5 rounded transition-colors cursor-pointer flex-shrink-0"
-                          title="Remove item"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {matchedProd && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenQtyModal(matchedProd, true, lineKey)}
+                              className="text-slate-400 hover:text-[#02626D] p-0.5 rounded transition-colors cursor-pointer"
+                              title="Edit quantity / variation"
+                            >
+                              <Pencil size={12} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleSummaryRemoveItem(lineKey)}
+                            className="text-slate-400 hover:text-red-500 p-0.5 rounded transition-colors cursor-pointer"
+                            title="Remove item"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Quantity Stepper + Line Total */}
@@ -3719,7 +3854,7 @@ export default function CreateOrderClient() {
                         <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden shadow-2xs">
                           <button
                             type="button"
-                            onClick={() => handleSummaryQuantityChange(item.itemId, (item.quantity || 1) - (item.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
+                            onClick={() => handleSummaryQuantityChange(lineKey, (item.quantity || 1) - (item.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
                             className="w-6 h-6 flex items-center justify-center text-slate-500 hover:bg-slate-100 active:bg-slate-200 transition-colors cursor-pointer"
                             title="Decrease quantity"
                           >
@@ -3730,12 +3865,12 @@ export default function CreateOrderClient() {
                             step="any"
                             min="0"
                             value={item.quantity === 0 ? '' : item.quantity}
-                            onChange={(e) => handleSummaryQuantityChange(item.itemId, parseFloat(e.target.value) || 0)}
+                            onChange={(e) => handleSummaryQuantityChange(lineKey, parseFloat(e.target.value) || 0)}
                             className="w-12 h-6 text-center text-xs font-bold text-slate-900 bg-transparent border-x border-slate-200 focus:outline-none"
                           />
                           <button
                             type="button"
-                            onClick={() => handleSummaryQuantityChange(item.itemId, (item.quantity || 0) + (item.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
+                            onClick={() => handleSummaryQuantityChange(lineKey, (item.quantity || 0) + (item.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
                             className="w-6 h-6 flex items-center justify-center text-[#02626D] hover:bg-teal-50 active:bg-teal-100 transition-colors cursor-pointer"
                             title="Increase quantity"
                           >
@@ -3755,7 +3890,7 @@ export default function CreateOrderClient() {
                             type="text"
                             placeholder="Mfg note..."
                             value={item.manufacturingDescription || ''}
-                            onChange={(e) => handleItemNoteChange(item.itemId, 'mfg', e.target.value)}
+                            onChange={(e) => handleItemNoteChange(lineKey, 'mfg', e.target.value)}
                             className="w-full h-6 px-1.5 text-[10px] text-slate-700 bg-slate-50/80 border border-slate-200 rounded-md focus:bg-white focus:border-[#02626D] focus:outline-none transition-all placeholder:text-slate-400"
                             title="Manufacturing Note (Kitchen instructions)"
                           />
@@ -3765,14 +3900,15 @@ export default function CreateOrderClient() {
                             type="text"
                             placeholder="Packing note..."
                             value={item.packingDescription || ''}
-                            onChange={(e) => handleItemNoteChange(item.itemId, 'pck', e.target.value)}
+                            onChange={(e) => handleItemNoteChange(lineKey, 'pck', e.target.value)}
                             className="w-full h-6 px-1.5 text-[10px] text-slate-700 bg-slate-50/80 border border-slate-200 rounded-md focus:bg-white focus:border-[#02626D] focus:outline-none transition-all placeholder:text-slate-400"
                             title="Packing Note (Packaging instructions)"
                           />
                         </div>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
             </div>
@@ -4657,6 +4793,7 @@ export default function CreateOrderClient() {
                   setModalQuantityInput('');
                   setModalMfgNote('');
                   setModalPckNote('');
+                  setModalSelectedVariations({});
                 }}
                 className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
               >
@@ -4692,6 +4829,50 @@ export default function CreateOrderClient() {
               }}
               className="space-y-4"
             >
+              {/* Variation Selector (shown only if product has variations) */}
+              {(() => {
+                const activeVars = (qtyModalProduct.prod.variations || []).filter(
+                  (v) => v.variationName && Array.isArray(v.values) && v.values.length > 0
+                );
+                if (activeVars.length === 0) return null;
+
+                return (
+                  <div className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 space-y-2.5">
+                    {activeVars.map((v) => (
+                      <div key={v.variationId || v.variationName}>
+                        <label className="block text-xs font-bold text-indigo-950 mb-1.5">
+                          Select {v.variationName} *
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {v.values.map((val) => {
+                            const isSelected = modalSelectedVariations[v.variationName] === val;
+                            return (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() =>
+                                  setModalSelectedVariations((prev) => ({
+                                    ...prev,
+                                    [v.variationName]: val,
+                                  }))
+                                }
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#02626D] text-white border-[#02626D] shadow-2xs'
+                                    : 'bg-white text-slate-700 border-indigo-200 hover:border-[#02626D] hover:text-[#02626D]'
+                                }`}
+                              >
+                                {val}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Enter Quantity ({qtyModalProduct.prod.unit}) *
@@ -4770,6 +4951,7 @@ export default function CreateOrderClient() {
                     setModalQuantityInput('');
                     setModalMfgNote('');
                     setModalPckNote('');
+                    setModalSelectedVariations({});
                   }}
                   className="px-4 h-9 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
                 >
@@ -5665,6 +5847,30 @@ export default function CreateOrderClient() {
                   </div>
                 </div>
 
+                {/* 1.5. Customer Details */}
+                {(createdOrderForPrint.customerName || createdOrderForPrint.customerMobile || createdOrderForPrint.customerEmail || createdOrderForPrint.deliveryAddress || createdOrderForPrint.customerAddress || createdOrderForPrint.expectedDeliveryDate || createdOrderForPrint.slot) && (
+                  <div className="text-[10px] text-slate-700 pb-1.5 border-b border-dashed border-slate-300 space-y-0.5">
+                    {createdOrderForPrint.customerName && (
+                      <p><span className="font-bold">Customer:</span> {createdOrderForPrint.customerName}</p>
+                    )}
+                    {createdOrderForPrint.customerMobile && (
+                      <p><span className="font-bold">Phone:</span> {createdOrderForPrint.customerMobile}</p>
+                    )}
+                    {createdOrderForPrint.customerEmail && (
+                      <p><span className="font-bold">Email:</span> {createdOrderForPrint.customerEmail}</p>
+                    )}
+                    {(createdOrderForPrint.deliveryAddress || createdOrderForPrint.customerAddress) && (
+                      <p><span className="font-bold">Address:</span> {createdOrderForPrint.deliveryAddress || createdOrderForPrint.customerAddress}</p>
+                    )}
+                    {(createdOrderForPrint.expectedDeliveryDate || createdOrderForPrint.slot) && (
+                      <p>
+                        <span className="font-bold">Delivery:</span>{' '}
+                        {[createdOrderForPrint.expectedDeliveryDate, createdOrderForPrint.deliveryTime, createdOrderForPrint.slot ? `(${createdOrderForPrint.slot})` : ''].filter(Boolean).join(' ')}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* 2. Selected Items */}
                 <div className="divide-y divide-slate-100 text-[10px] py-1 border-b border-dashed border-slate-300">
                   <div className="flex justify-between font-bold pb-1 text-slate-600">
@@ -5679,7 +5885,10 @@ export default function CreateOrderClient() {
                     return (
                       <div key={idx} className="py-1">
                         <div className="flex justify-between">
-                          <span className="font-semibold text-slate-900 truncate">{item.itemName || item.name}</span>
+                          <span className="font-semibold text-slate-900 truncate">
+                            {item.itemName || item.name}
+                            {item.variationLabel ? ` (${item.variationLabel})` : ''}
+                          </span>
                           <span className="font-bold">₹{lineTotal.toFixed(2)}</span>
                         </div>
                         <div className="text-[9px] text-slate-500">

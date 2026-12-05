@@ -26,6 +26,8 @@ import {
   Tag,
   Star,
   Clock,
+  Sliders,
+  Check,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import CustomSelect, { CustomSelectOption } from '@/components/CustomSelect';
@@ -45,6 +47,22 @@ import {
   query,
 } from 'firebase/firestore';
 
+export interface ItemVariation {
+  variationId: string;
+  variationName: string;
+  values: string[];
+}
+
+export interface ItemVariationDraft extends ItemVariation {
+  draftValue?: string;
+  isSaved?: boolean;
+}
+
+export interface VariationMasterOption {
+  id: string;
+  name: string;
+}
+
 export interface ItemRecord {
   id: string;
   code: string;
@@ -61,6 +79,7 @@ export interface ItemRecord {
   packingUnitName?: string;
   intimateBeforeOneDay?: boolean;
   isFavorite?: boolean;
+  variations?: ItemVariation[];
   slotAllowedWeights?: {
     '9:00 AM - 12:00 PM'?: number | string;
     '12:00 PM - 3:00 PM'?: number | string;
@@ -105,6 +124,7 @@ export default function ItemsClient() {
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [mfgUnits, setMfgUnits] = useState<DropdownUnitOption[]>([]);
   const [pckUnits, setPckUnits] = useState<DropdownUnitOption[]>([]);
+  const [variationMaster, setVariationMaster] = useState<VariationMasterOption[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -147,6 +167,7 @@ export default function ItemsClient() {
     imageUrl: '',
     intimateBeforeOneDay: false,
     isFavorite: false,
+    variations: [] as ItemVariationDraft[],
     slotAllowedWeights: {
       '9:00 AM - 12:00 PM': '',
       '12:00 PM - 3:00 PM': '',
@@ -234,6 +255,324 @@ export default function ItemsClient() {
     return () => unsub();
   }, []);
 
+  // 5. Subscribe to Variations collection
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, 'variations')),
+      (snapshot) => {
+        const fetched: VariationMasterOption[] = snapshot.docs
+          .map((d) => ({
+            id: d.id,
+            name: d.data().name || '',
+          }))
+          .filter((v) => Boolean(v.name));
+        fetched.sort((a, b) => a.name.localeCompare(b.name));
+        setVariationMaster(fetched);
+      },
+      (err) => console.error('Error fetching variations:', err)
+    );
+    return () => unsub();
+  }, []);
+
+  // Variation form helpers shared between Add Item and Edit Item
+  const parseDraftValues = (existingValues: string[], draftText?: string): string[] => {
+    const parts = (draftText || '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean);
+    const merged = [...existingValues];
+    for (const p of parts) {
+      if (!merged.some((ev) => ev.toLowerCase() === p.toLowerCase())) {
+        merged.push(p);
+      }
+    }
+    return merged;
+  };
+
+  const finalizeVariationsForSave = (drafts: ItemVariationDraft[]): ItemVariation[] => {
+    const result: ItemVariation[] = [];
+    for (const d of drafts) {
+      const mergedValues = parseDraftValues(d.values || [], d.draftValue);
+      const varName = d.variationName?.trim();
+      if (varName && mergedValues.length > 0) {
+        result.push({
+          variationId: d.variationId || '',
+          variationName: varName,
+          values: mergedValues,
+        });
+      }
+    }
+    return result;
+  };
+
+  const renderVariationsEditor = (
+    variationsList: ItemVariationDraft[],
+    setVariationsList: (next: ItemVariationDraft[]) => void
+  ) => {
+    const variationOptions: CustomSelectOption[] = variationMaster.map((v) => ({
+      value: v.id,
+      label: v.name,
+    }));
+
+    const handleAddRow = () => {
+      if (variationMaster.length === 0) {
+        toast.warning('No Variations Found', 'Please create variations on the Variations page first.');
+        return;
+      }
+      const firstUnused =
+        variationMaster.find(
+          (vm) => !variationsList.some((row) => row.variationId === vm.id || row.variationName.toLowerCase() === vm.name.toLowerCase())
+        ) || variationMaster[0];
+      setVariationsList([
+        ...variationsList,
+        {
+          variationId: firstUnused.id,
+          variationName: firstUnused.name,
+          values: [],
+          draftValue: '',
+          isSaved: false,
+        },
+      ]);
+    };
+
+    const handleCommitValue = (idx: number) => {
+      const target = variationsList[idx];
+      if (!target) return;
+      const merged = parseDraftValues(target.values || [], target.draftValue);
+      const next = variationsList.map((row, i) =>
+        i === idx ? { ...row, values: merged, draftValue: '' } : row
+      );
+      setVariationsList(next);
+    };
+
+    const handleSaveRow = (idx: number) => {
+      const target = variationsList[idx];
+      if (!target) return;
+      const merged = parseDraftValues(target.values || [], target.draftValue);
+      if (!target.variationName?.trim()) {
+        toast.warning('Select Variation', 'Please select a variation name.');
+        return;
+      }
+      if (merged.length === 0) {
+        toast.warning('Add Values', `Please add at least one value for ${target.variationName}.`);
+        return;
+      }
+      const next = variationsList.map((row, i) =>
+        i === idx ? { ...row, values: merged, draftValue: '', isSaved: true } : row
+      );
+      setVariationsList(next);
+    };
+
+    return (
+      <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Sliders size={14} className="text-[#02626D]" />
+            <span className="text-xs font-bold text-slate-800">Product Variations</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddRow}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#02626D] hover:bg-[#014d56] text-white shadow-2xs transition-colors cursor-pointer"
+          >
+            <Plus size={12} />
+            <span>Add Variation</span>
+          </button>
+        </div>
+
+        {variationMaster.length === 0 && variationsList.length === 0 && (
+          <p className="text-[11px] text-slate-500">
+            No variations defined yet.{' '}
+            <Link href="/variations" className="text-[#02626D] font-bold underline">
+              Create Variations
+            </Link>{' '}
+            (e.g. Size, Weight) to select them here.
+          </p>
+        )}
+
+        {variationsList.length > 0 && (
+          <div className="space-y-2">
+            {variationsList.map((vRow, idx) => (
+              <div
+                key={idx}
+                className={`p-2.5 rounded-xl border bg-white space-y-2 ${
+                  vRow.isSaved ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200'
+                }`}
+              >
+                {vRow.isSaved ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-slate-900">{vRow.variationName}:</span>
+                        {vRow.values.map((val, vIdx) => (
+                          <span
+                            key={vIdx}
+                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 text-[#02626D] border border-teal-200 text-[10.5px] font-bold"
+                          >
+                            {val}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVariationsList(
+                            variationsList.map((r, i) => (i === idx ? { ...r, isSaved: false } : r))
+                          )
+                        }
+                        className="p-1 text-slate-400 hover:text-[#02626D] rounded-lg hover:bg-teal-50 cursor-pointer"
+                        title="Edit variation values"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVariationsList(variationsList.filter((_, i) => i !== idx))}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer"
+                        title="Remove variation"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          Select Variation
+                        </label>
+                        <CustomSelect
+                          options={
+                            variationOptions.length > 0
+                              ? variationOptions
+                              : vRow.variationName
+                                ? [{ value: vRow.variationId || vRow.variationName, label: vRow.variationName }]
+                                : [{ value: '', label: 'Select Variation' }]
+                          }
+                          value={vRow.variationId || ''}
+                          onChange={(val) => {
+                            const found = variationMaster.find((vm) => vm.id === val);
+                            setVariationsList(
+                              variationsList.map((r, i) =>
+                                i === idx
+                                  ? {
+                                      ...r,
+                                      variationId: found?.id || val,
+                                      variationName: found?.name || r.variationName,
+                                    }
+                                  : r
+                              )
+                            );
+                          }}
+                          className="w-full"
+                          buttonClassName="w-full"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setVariationsList(variationsList.filter((_, i) => i !== idx))}
+                        className="mt-4 p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                        title="Remove variation"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                        Values for {vRow.variationName || 'Variation'} (e.g. 25, 32, 45)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          placeholder="Type value(s) e.g. 25, 32, 45 and click Add"
+                          value={vRow.draftValue || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val.endsWith(',')) {
+                              const merged = parseDraftValues(vRow.values || [], val);
+                              setVariationsList(
+                                variationsList.map((r, i) =>
+                                  i === idx ? { ...r, values: merged, draftValue: '' } : r
+                                )
+                              );
+                            } else {
+                              setVariationsList(
+                                variationsList.map((r, i) =>
+                                  i === idx ? { ...r, draftValue: val } : r
+                                )
+                              );
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCommitValue(idx);
+                            }
+                          }}
+                          className="flex-1 h-8 px-2.5 text-xs border border-slate-300 rounded-lg bg-[#f7f7f8] focus:bg-white focus:outline-none focus:border-[#02626D]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleCommitValue(idx)}
+                          className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Add
+                        </button>
+                      </div>
+
+                      {vRow.values.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          {vRow.values.map((val, vIdx) => (
+                            <span
+                              key={vIdx}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-[#02626D] border border-teal-200 text-[11px] font-bold"
+                            >
+                              <span>{val}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVariationsList(
+                                    variationsList.map((r, i) =>
+                                      i === idx
+                                        ? { ...r, values: r.values.filter((_, vi) => vi !== vIdx) }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="text-[#02626D]/70 hover:text-rose-600 cursor-pointer"
+                              >
+                                <X size={11} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveRow(idx)}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        <Check size={12} />
+                        <span>Save Variation</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   // Compress image on file choose (NO upload until Save click)
   const handleImageSelect = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -320,6 +659,7 @@ export default function ItemsClient() {
         imageUrl: finalImageUrl,
         intimateBeforeOneDay: Boolean(newItem.intimateBeforeOneDay),
         isFavorite: Boolean(newItem.isFavorite),
+        variations: finalizeVariationsForSave(newItem.variations || []),
         slotAllowedWeights: slotWeightsToSave,
         status: newItem.status,
         createdAt: serverTimestamp(),
@@ -354,6 +694,15 @@ export default function ItemsClient() {
       imageUrl: item.imageUrl || '',
       intimateBeforeOneDay: Boolean(item.intimateBeforeOneDay),
       isFavorite: Boolean(item.isFavorite),
+      variations: Array.isArray(item.variations)
+        ? item.variations.map((v) => ({
+            variationId: v.variationId || '',
+            variationName: v.variationName || '',
+            values: Array.isArray(v.values) ? [...v.values] : [],
+            draftValue: '',
+            isSaved: true,
+          }))
+        : [],
       slotAllowedWeights: {
         '9:00 AM - 12:00 PM': item.slotAllowedWeights?.['9:00 AM - 12:00 PM'] !== undefined ? String(item.slotAllowedWeights['9:00 AM - 12:00 PM']) : '',
         '12:00 PM - 3:00 PM': item.slotAllowedWeights?.['12:00 PM - 3:00 PM'] !== undefined ? String(item.slotAllowedWeights['12:00 PM - 3:00 PM']) : '',
@@ -402,6 +751,7 @@ export default function ItemsClient() {
         imageUrl: finalImageUrl,
         intimateBeforeOneDay: Boolean(editItemForm.intimateBeforeOneDay),
         isFavorite: Boolean(editItemForm.isFavorite),
+        variations: finalizeVariationsForSave(editItemForm.variations || []),
         slotAllowedWeights: slotWeightsToSave,
         status: editItemForm.status,
         updatedAt: serverTimestamp(),
@@ -964,6 +1314,15 @@ export default function ItemsClient() {
                                   {item.piecesPerKg} pcs/kg
                                 </span>
                               )}
+                              {Array.isArray(item.variations) && item.variations.map((v, vIdx) => (
+                                <span
+                                  key={vIdx}
+                                  className="text-[9.5px] px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold"
+                                  title={`${v.variationName}: ${v.values?.join(', ')}`}
+                                >
+                                  {v.variationName}: {v.values?.join(', ')}
+                                </span>
+                              ))}
                             </div>
                           </div>
                         </div>
@@ -1233,6 +1592,11 @@ export default function ItemsClient() {
                 />
               </div>
 
+              {/* Variations */}
+              {renderVariationsEditor(newItem.variations || [], (next) =>
+                setNewItem((prev) => ({ ...prev, variations: next }))
+              )}
+
               {/* Weight Allowed Slots (4 Slots) */}
               <div className="p-3 rounded-xl bg-[#f7f7f8] border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between">
@@ -1499,6 +1863,11 @@ export default function ItemsClient() {
                   buttonClassName="w-full"
                 />
               </div>
+
+              {/* Variations */}
+              {renderVariationsEditor(editItemForm.variations || [], (next) =>
+                setEditItemForm((prev) => ({ ...prev, variations: next }))
+              )}
 
               {/* Weight Allowed Slots (4 Slots) */}
               <div className="p-3 rounded-xl bg-[#f7f7f8] border border-slate-200 space-y-2">
@@ -1940,6 +2309,27 @@ export default function ItemsClient() {
                   {viewItem.status}
                 </span>
               </div>
+
+              {/* Variations */}
+              {Array.isArray(viewItem.variations) && viewItem.variations.length > 0 && (
+                <div className="pt-2">
+                  <span className="block text-[11px] font-bold text-slate-700 mb-1">Variations:</span>
+                  <div className="space-y-1.5">
+                    {viewItem.variations.map((v, vIdx) => (
+                      <div key={vIdx} className="p-2 rounded-lg bg-indigo-50/60 border border-indigo-100 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-indigo-900">{v.variationName}:</span>
+                        <div className="flex flex-wrap gap-1 justify-end">
+                          {v.values?.map((val, i) => (
+                            <span key={i} className="px-1.5 py-0.5 rounded bg-white border border-indigo-200 text-indigo-700 font-bold text-[10px]">
+                              {val}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Slot Allowed Weights */}
               {viewItem.slotAllowedWeights && (

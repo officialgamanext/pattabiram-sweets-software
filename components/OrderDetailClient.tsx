@@ -56,7 +56,7 @@ import {
 import type { OrderRecord, OrderStatus, PaymentStatus } from './OrdersClient';
 import CustomSelect from '@/components/CustomSelect';
 import { OrderActionOtpModal } from '@/components/OrderActionOtpModal';
-import { useBusinessSettings, calculateTax } from '@/lib/businessSettings';
+import { useBusinessSettings, calculateTax, formatStoreAddress, formatStorePhone } from '@/lib/businessSettings';
 import A4InvoiceModal from '@/components/A4InvoiceModal';
 
 // ── Types ────────────────────────────────────────────────────────
@@ -390,6 +390,7 @@ export default function OrderDetailClient({ orderId }: Props) {
       const pckNote = (it.packingDescription || it.pckDesc || '').trim();
       return {
         name: it.itemName || it.name || it.item || 'Item',
+        variationLabel: it.variationLabel || '',
         qty: qty,
         unit: it.unit || 'kg',
         price: price,
@@ -1197,6 +1198,11 @@ export default function OrderDetailClient({ orderId }: Props) {
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <p className="text-xs font-bold text-slate-900">{item.itemName}</p>
+                              {(item as any).variationLabel && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  {(item as any).variationLabel}
+                                </span>
+                              )}
                               {item.isFestivalBox && (
                                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-2xs flex items-center gap-1">
                                   🎁 Festival Box {item.festivalBoxDetails?.boxRows ? `(${item.festivalBoxDetails.boxRows}×${item.festivalBoxDetails.boxCols})` : ''}
@@ -2464,6 +2470,156 @@ export default function OrderDetailClient({ orderId }: Props) {
         onClose={() => setIsA4InvoiceOpen(false)}
         order={order}
       />
+
+      {/* ── Universal 80mm Thermal Receipt (Used by window.print / @media print) ── */}
+      {order && (
+        <div id="receipt-print-area" className="hidden print:block font-mono text-black text-[11px] leading-tight space-y-2 p-2 bg-white">
+          {/* 1. Company Details */}
+          <div className="text-center border-b border-dashed border-black pb-2">
+            <h2 className="text-sm font-black uppercase tracking-wider">{businessSettings.businessName || 'PATTABIRAM SWEETS'}</h2>
+            {businessSettings.tagline && <p className="text-[10px] italic">{businessSettings.tagline}</p>}
+            <p className="text-[10px]">{formatStoreAddress(businessSettings)}</p>
+            <p className="text-[10px]">Ph: {formatStorePhone(businessSettings)}</p>
+            {businessSettings.gstNumber && <p className="text-[10px] font-bold">GSTIN: {businessSettings.gstNumber}</p>}
+            {businessSettings.fssaiNumber && <p className="text-[9px]">FSSAI: {businessSettings.fssaiNumber}</p>}
+            <div className="mt-1 pt-1 border-t border-dashed border-black text-[10px]">
+              Bill No: {order.code || order.id} &bull; {order.orderDate || '—'}
+            </div>
+          </div>
+
+          {/* 1.5. Customer Details */}
+          {(order.customerName || order.customerMobile || order.customerEmail || order.customerAddress || order.deliveryAddress || order.expectedDeliveryDate || order.slot) && (
+            <div className="text-[10px] pb-1.5 border-b border-dashed border-black space-y-0.5">
+              {order.customerName && (
+                <p><span className="font-bold">Customer:</span> {order.customerName}</p>
+              )}
+              {order.customerMobile && (
+                <p><span className="font-bold">Phone:</span> {order.customerMobile}</p>
+              )}
+              {order.customerEmail && (
+                <p><span className="font-bold">Email:</span> {order.customerEmail}</p>
+              )}
+              {(order.deliveryAddress || order.customerAddress) && (
+                <p><span className="font-bold">Address:</span> {order.deliveryAddress || order.customerAddress}</p>
+              )}
+              {(order.expectedDeliveryDate || order.slot) && (
+                <p>
+                  <span className="font-bold">Delivery:</span>{' '}
+                  {[order.expectedDeliveryDate, (order as any).deliveryTime, order.slot ? `(${order.slot})` : ''].filter(Boolean).join(' ')}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* 2. Selected Items */}
+          <div className="border-b border-dashed border-black pb-2">
+            <div className="flex justify-between font-bold text-[10px] border-b border-black pb-1 mb-1">
+              <span className="w-1/2">Item</span>
+              <span className="w-1/4 text-center">Qty</span>
+              <span className="w-1/4 text-right">Total</span>
+            </div>
+            <div className="space-y-1 text-[10px]">
+              {(order.items || []).map((it: any, idx: number) => {
+                const qty = parseFloat(String(it.quantity || it.qty || 1)) || 1;
+                const price = parseFloat(String(it.unitPrice || it.price || 0)) || 0;
+                const lineTotal = parseFloat(String(it.lineTotal || it.amount || 0)) || (qty * price);
+                const varLabel = it.variationLabel ? ` (${it.variationLabel})` : '';
+                return (
+                  <div key={idx}>
+                    <div className="flex justify-between font-bold">
+                      <span className="truncate">{(it.itemName || it.name || 'Item')}{varLabel}</span>
+                      <span>₹{lineTotal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-[9px]">
+                      <span>{qty} {it.unit || 'kg'} x ₹{price.toFixed(2)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Totals */}
+          {(() => {
+            const grandTotalVal = parseFloat(String(order.totalAmount || 0));
+            const receivedVal = parseFloat(String(order.receivedAmount || 0));
+            const balanceVal = Math.max(0, grandTotalVal - receivedVal);
+            const discountVal = parseFloat(String(order.discountAmount || 0));
+            const cgstPct = order.cgstPercent ?? 2.5;
+            const sgstPct = order.sgstPercent ?? 2.5;
+            let cgstVal = parseFloat(String(order.cgstAmount || 0));
+            let sgstVal = parseFloat(String(order.sgstAmount || 0));
+            let totalTax = (order.tax && order.tax > 0) ? parseFloat(String(order.tax)) : (cgstVal + sgstVal);
+            if (cgstVal === 0 && sgstVal === 0 && totalTax > 0) {
+              cgstVal = totalTax / 2;
+              sgstVal = totalTax / 2;
+            }
+            if (totalTax === 0 && grandTotalVal > 0) {
+              const base = grandTotalVal / (1 + (cgstPct + sgstPct) / 100);
+              totalTax = grandTotalVal - base;
+              cgstVal = totalTax / 2;
+              sgstVal = totalTax / 2;
+            }
+
+            return (
+              <>
+                <div className="text-[10px] space-y-0.5 border-b border-dashed border-black pb-2">
+                  <div className="flex justify-between">
+                    <span>Sub Total:</span>
+                    <span>₹{(order.taxableAmount ?? order.subTotal ?? grandTotalVal).toFixed(2)}</span>
+                  </div>
+                  {discountVal > 0 && (
+                    <div className="flex justify-between">
+                      <span>Discount:</span>
+                      <span>-₹{discountVal.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-xs font-black border-t border-black pt-1">
+                    <span>GRAND TOTAL:</span>
+                    <span>₹{grandTotalVal.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span>Received Amount:</span>
+                    <span>₹{receivedVal.toFixed(2)}</span>
+                  </div>
+                  {balanceVal > 0.01 && (
+                    <div className="flex justify-between font-black">
+                      <span>Balance Due:</span>
+                      <span>₹{balanceVal.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span>Payment Status:</span>
+                    <span className="font-bold">
+                      {balanceVal <= 0.01 && receivedVal > 0 ? 'Paid' : receivedVal > 0 ? 'Partial' : 'Pending'}
+                      {order.paymentMode ? ` (${order.paymentMode})` : ''}
+                    </span>
+                  </div>
+                </div>
+                <div className="pt-1 space-y-0.5 text-center text-[9px]">
+                  <p className="font-bold uppercase">Inclusive of all taxes</p>
+                  <div className="flex justify-between">
+                    <span>CGST ({cgstPct}%):</span>
+                    <span className="font-bold">₹{cgstVal.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>SGST ({sgstPct}%):</span>
+                    <span className="font-bold">₹{sgstVal.toFixed(2)}</span>
+                  </div>
+                  <p className="font-bold pt-1 border-t border-dashed border-black">
+                    Total Tax in Grand Total: ₹{totalTax.toFixed(2)}
+                  </p>
+                </div>
+              </>
+            );
+          })()}
+
+          <div className="text-center text-[9px] pt-2 border-t border-black">
+            <p>{businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets!'}</p>
+            <p>Visit Again!</p>
+          </div>
+        </div>
+      )}
 
     </div>
   );

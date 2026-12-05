@@ -1417,12 +1417,29 @@ export default function LiveSalesClient() {
             </div>
 
             {/* Receipt Summary Card */}
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-2">
+            <div id="receipt-print-area" className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-2">
               <div className="text-center pb-2 border-b border-slate-200">
                 <h4 className="font-extrabold text-slate-900 text-sm">{businessSettings.businessName}</h4>
                 <p className="text-[10px] text-slate-400 font-mono">{lastSettledBill.billNo}</p>
                 <p className="text-[10px] text-slate-500 mt-0.5">{lastSettledBill.date} {lastSettledBill.time}</p>
               </div>
+
+              {(lastSettledBill.customerName || lastSettledBill.customerPhone || lastSettledBill.customerEmail || lastSettledBill.customerAddress) && (
+                <div className="text-[10px] text-slate-700 pb-2 border-b border-dashed border-slate-200 space-y-0.5">
+                  {lastSettledBill.customerName && (
+                    <p><span className="font-bold">Customer:</span> {lastSettledBill.customerName}</p>
+                  )}
+                  {lastSettledBill.customerPhone && (
+                    <p><span className="font-bold">Phone:</span> {lastSettledBill.customerPhone}</p>
+                  )}
+                  {lastSettledBill.customerEmail && (
+                    <p><span className="font-bold">Email:</span> {lastSettledBill.customerEmail}</p>
+                  )}
+                  {lastSettledBill.customerAddress && (
+                    <p><span className="font-bold">Address:</span> {lastSettledBill.customerAddress}</p>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-1 divide-y divide-slate-100 max-h-40 overflow-y-auto pr-1">
                 {lastSettledBill.items.map((it) => (

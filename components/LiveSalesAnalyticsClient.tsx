@@ -1134,6 +1134,24 @@ export default function LiveSalesAnalyticsClient() {
                 </p>
               </div>
 
+              {/* Customer Details */}
+              {(viewSale.customerName || viewSale.customerPhone || viewSale.customerEmail || viewSale.customerAddress) && (
+                <div className="text-[10px] text-slate-700 pb-2 border-b border-dashed border-slate-300 space-y-0.5">
+                  {viewSale.customerName && (
+                    <p><span className="font-bold">Customer:</span> {viewSale.customerName}</p>
+                  )}
+                  {viewSale.customerPhone && (
+                    <p><span className="font-bold">Phone:</span> {viewSale.customerPhone}</p>
+                  )}
+                  {viewSale.customerEmail && (
+                    <p><span className="font-bold">Email:</span> {viewSale.customerEmail}</p>
+                  )}
+                  {viewSale.customerAddress && (
+                    <p><span className="font-bold">Address:</span> {viewSale.customerAddress}</p>
+                  )}
+                </div>
+              )}
+
               {/* Items List */}
               <div className="space-y-2 py-2 border-b border-dashed border-slate-300">
                 <div className="grid grid-cols-12 font-bold text-slate-700 pb-1 border-b border-slate-200">

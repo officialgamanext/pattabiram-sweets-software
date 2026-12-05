@@ -290,6 +290,7 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
 
     return {
       name: it.itemName || it.name || it.productName || 'Item',
+      variationLabel: it.variationLabel || '',
       code: it.itemCode || it.code || it.sku || '',
       category: it.category || '',
       qty,
@@ -586,6 +587,11 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
                       {/* Item Main Name */}
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-slate-900 text-xs">{it.name}</span>
+                        {it.variationLabel && (
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            {it.variationLabel}
+                          </span>
+                        )}
                         {it.code && <span className="text-[10px] text-slate-400 font-mono">[{it.code}]</span>}
                         {isFest && (
                           <span className="text-[9px] font-black uppercase tracking-wider bg-amber-500 text-white px-2 py-0.5 rounded-full shadow-2xs">

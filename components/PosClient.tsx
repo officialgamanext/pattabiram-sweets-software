@@ -67,6 +67,8 @@ export interface SavedBill {
   billNo: string;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
+  customerAddress?: string;
   items: PosCartItem[];
   paymentMode: 'Cash' | 'UPI' | 'Card' | 'Split' | string;
   subtotal: number;
@@ -613,6 +615,8 @@ export default function PosClient() {
       billNo: activeBillNo,
       customerName: selectedCustomer ? selectedCustomer.name : customCustomerName || 'Walk-in Customer',
       customerPhone: selectedCustomer ? selectedCustomer.phone : customCustomerPhone || '-',
+      customerEmail: selectedCustomer?.email || undefined,
+      customerAddress: selectedCustomer?.address || undefined,
       items: cart,
       paymentMode: finalPaymentMode,
       subtotal: cartTaxCalculation.taxType === 'inclusive' ? cartTaxCalculation.taxableAmount : cartSubtotal,
@@ -681,8 +685,8 @@ export default function PosClient() {
         billNo: settledBill.billNo,
         customerName: settledBill.customerName,
         customerPhone: settledBill.customerPhone,
-        customerEmail: selectedCustomer?.email || undefined,
-        customerAddress: selectedCustomer?.address || undefined,
+        customerEmail: settledBill.customerEmail || undefined,
+        customerAddress: settledBill.customerAddress || undefined,
         cashierName: cashier,
         paymentMode: selectedPayment,
         paymentStatus: 'Paid',
@@ -735,8 +739,8 @@ export default function PosClient() {
         billNo: lastSettledBill.billNo,
         customerName: lastSettledBill.customerName,
         customerPhone: lastSettledBill.customerPhone,
-        customerEmail: selectedCustomer?.email || undefined,
-        customerAddress: selectedCustomer?.address || undefined,
+        customerEmail: lastSettledBill.customerEmail || undefined,
+        customerAddress: lastSettledBill.customerAddress || undefined,
         cashierName: cashier,
         paymentMode: lastSettledBill.paymentMode,
         paymentStatus: 'Paid',
@@ -1790,6 +1794,24 @@ export default function PosClient() {
                   Bill No: {lastSettledBill.billNo} &bull; {lastSettledBill.savedAt}
                 </div>
               </div>
+
+              {/* 1.5. Customer Details */}
+              {(lastSettledBill.customerName || (lastSettledBill.customerPhone && lastSettledBill.customerPhone !== '-') || lastSettledBill.customerAddress || lastSettledBill.customerEmail) && (
+                <div className="text-[10px] text-slate-700 pb-1.5 border-b border-dashed border-slate-300 space-y-0.5">
+                  {lastSettledBill.customerName && (
+                    <p><span className="font-bold">Customer:</span> {lastSettledBill.customerName}</p>
+                  )}
+                  {lastSettledBill.customerPhone && lastSettledBill.customerPhone !== '-' && (
+                    <p><span className="font-bold">Phone:</span> {lastSettledBill.customerPhone}</p>
+                  )}
+                  {lastSettledBill.customerEmail && (
+                    <p><span className="font-bold">Email:</span> {lastSettledBill.customerEmail}</p>
+                  )}
+                  {lastSettledBill.customerAddress && (
+                    <p><span className="font-bold">Address:</span> {lastSettledBill.customerAddress}</p>
+                  )}
+                </div>
+              )}
 
               {/* 2. Selected Items */}
               <div className="divide-y divide-slate-100 text-[10px] py-1 border-b border-dashed border-slate-300">

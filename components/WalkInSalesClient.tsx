@@ -481,6 +481,24 @@ export default function WalkInSalesClient() {
                 </div>
               </div>
 
+              {/* 1.5. Customer Details */}
+              {(activeOrderModal.customerName || (activeOrderModal.customerMobile && activeOrderModal.customerMobile !== '-') || (activeOrderModal as any).customerAddress || (activeOrderModal as any).deliveryAddress || (activeOrderModal as any).customerEmail) && (
+                <div className="text-[10px] text-slate-700 pb-1.5 border-b border-dashed border-slate-300 space-y-0.5">
+                  {activeOrderModal.customerName && (
+                    <p><span className="font-bold">Customer:</span> {activeOrderModal.customerName}</p>
+                  )}
+                  {activeOrderModal.customerMobile && activeOrderModal.customerMobile !== '-' && (
+                    <p><span className="font-bold">Phone:</span> {activeOrderModal.customerMobile}</p>
+                  )}
+                  {(activeOrderModal as any).customerEmail && (
+                    <p><span className="font-bold">Email:</span> {(activeOrderModal as any).customerEmail}</p>
+                  )}
+                  {((activeOrderModal as any).customerAddress || (activeOrderModal as any).deliveryAddress) && (
+                    <p><span className="font-bold">Address:</span> {(activeOrderModal as any).customerAddress || (activeOrderModal as any).deliveryAddress}</p>
+                  )}
+                </div>
+              )}
+
               {/* 2. Selected Items */}
               <div className="divide-y divide-slate-100 text-[10px] py-1 border-b border-dashed border-slate-300">
                 <div className="flex justify-between font-bold pb-1 text-slate-600">

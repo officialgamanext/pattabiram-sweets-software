@@ -74,6 +74,7 @@ export interface WholesalerOrderLineItem {
   needsManufacturing?: boolean;
   mfgStatus?: 'Pending' | 'Manufacturing Started' | 'Moved to Packing' | 'Not Required';
   pckStatus?: 'Pending' | 'Packing Started' | 'Moved to Store';
+  manufacturingDescription?: string;
 }
 
 export interface WholesalerOrderRecord {
@@ -899,6 +900,12 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                           <p className="text-[10px] text-slate-400 font-mono">
                             {line.code || 'ITEM'} • {line.category || 'General'}
                           </p>
+                          {(line.manufacturingDescription || (line as any).manufacturingDescription) && (
+                            <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-1.5 py-0.5 mt-1 inline-flex items-center gap-1">
+                              <FileText size={10} className="shrink-0 text-amber-600" />
+                              <span>Mfg Note: {line.manufacturingDescription || (line as any).manufacturingDescription}</span>
+                            </p>
+                          )}
                         </div>
                       </div>
                     </td>

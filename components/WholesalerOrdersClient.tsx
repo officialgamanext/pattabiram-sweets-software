@@ -109,6 +109,7 @@ export interface WholesalerOrderLineItem {
   variations?: Array<{ variationId: string; variationName: string; values: string[] }>;
   selectedVariations?: Array<{ variationName: string; value: string }>;
   variationLabel?: string;
+  manufacturingDescription?: string;
 }
 
 export interface PaymentEntry {
@@ -478,6 +479,7 @@ export default function WholesalerOrdersClient() {
           variations: Array.isArray(item.variations) ? item.variations : [],
           selectedVariations: [],
           variationLabel: '',
+          manufacturingDescription: '',
         };
       });
       setOrderItems(initialLines);
@@ -517,7 +519,14 @@ export default function WholesalerOrdersClient() {
       }
       return prev.map((l) =>
         (l.lineId || l.itemId) === lineKey
-          ? { ...l, quantity: 0, totalAmount: 0, selectedVariations: [], variationLabel: '' }
+          ? {
+              ...l,
+              quantity: 0,
+              totalAmount: 0,
+              selectedVariations: [],
+              variationLabel: '',
+              manufacturingDescription: '',
+            }
           : l
       );
     });
@@ -554,6 +563,7 @@ export default function WholesalerOrdersClient() {
       totalAmount: 0,
       selectedVariations: [],
       variationLabel: '',
+      manufacturingDescription: '',
     };
     setOrderItems((prev) => {
       const idx = prev.findIndex((l) => (l.lineId || l.itemId) === (sourceLine.lineId || sourceLine.itemId));
@@ -579,6 +589,17 @@ export default function WholesalerOrdersClient() {
         }
         return line;
       })
+    );
+  };
+
+  // Update per-item manufacturing note in Add Order Modal
+  const handleAddManufacturingNoteChange = (lineKey: string, note: string) => {
+    setOrderItems((prev) =>
+      prev.map((line) =>
+        (line.lineId || line.itemId) === lineKey
+          ? { ...line, manufacturingDescription: note }
+          : line
+      )
     );
   };
 
@@ -730,6 +751,7 @@ export default function WholesalerOrdersClient() {
           pckStatus: 'Pending',
           selectedVariations: line.selectedVariations || [],
           variationLabel: line.variationLabel || '',
+          manufacturingDescription: (line.manufacturingDescription || '').trim(),
         })),
         subtotal: modalTaxCalc.taxType === 'inclusive' ? Number(modalTaxCalc.taxableAmount) : (Number(modalSubtotal) || 0),
         tax: Number(modalTax) || 0,
@@ -940,6 +962,7 @@ export default function WholesalerOrdersClient() {
         variations: masterItem && Array.isArray(masterItem.variations) ? masterItem.variations : (existing.variations || []),
         selectedVariations: Array.isArray(existing.selectedVariations) ? existing.selectedVariations : [],
         variationLabel: existing.variationLabel || '',
+        manufacturingDescription: existing.manufacturingDescription || '',
       });
     });
 
@@ -966,6 +989,7 @@ export default function WholesalerOrdersClient() {
         variations: Array.isArray(item.variations) ? item.variations : [],
         selectedVariations: [],
         variationLabel: '',
+        manufacturingDescription: '',
       });
     });
 
@@ -1003,7 +1027,14 @@ export default function WholesalerOrdersClient() {
       }
       return prev.map((l) =>
         (l.lineId || l.itemId) === lineKey
-          ? { ...l, quantity: 0, totalAmount: 0, selectedVariations: [], variationLabel: '' }
+          ? {
+              ...l,
+              quantity: 0,
+              totalAmount: 0,
+              selectedVariations: [],
+              variationLabel: '',
+              manufacturingDescription: '',
+            }
           : l
       );
     });
@@ -1040,6 +1071,7 @@ export default function WholesalerOrdersClient() {
       totalAmount: 0,
       selectedVariations: [],
       variationLabel: '',
+      manufacturingDescription: '',
     };
     setEditOrderItems((prev) => {
       const idx = prev.findIndex((l) => (l.lineId || l.itemId) === (sourceLine.lineId || sourceLine.itemId));
@@ -1065,6 +1097,17 @@ export default function WholesalerOrdersClient() {
         }
         return line;
       })
+    );
+  };
+
+  // Update per-item manufacturing note in Edit Modal
+  const handleEditManufacturingNoteChange = (lineKey: string, note: string) => {
+    setEditOrderItems((prev) =>
+      prev.map((line) =>
+        (line.lineId || line.itemId) === lineKey
+          ? { ...line, manufacturingDescription: note }
+          : line
+      )
     );
   };
 
@@ -1242,6 +1285,26 @@ export default function WholesalerOrdersClient() {
     );
   };
 
+  // Shared per-item manufacturing notes input for cards and Order Cart
+  const renderWholesaleMfgNoteField = (
+    value: string | undefined,
+    onChange: (val: string) => void,
+    placeholder = 'Manufacturing note (kitchen instructions)...'
+  ) => (
+    <div className="pt-1">
+      <div className="relative flex items-center">
+        <FileText size={11} className="absolute left-2 text-amber-600 pointer-events-none shrink-0" />
+        <input
+          type="text"
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full h-7 pl-6 pr-2 text-[11px] bg-amber-50/50 border border-amber-200/80 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-400 focus:bg-white transition-colors"
+        />
+      </div>
+    </div>
+  );
+
   // Filtered Edit Items based on Search, Category & Alphabet (Sorted Alphabetically)
   const filteredEditItems = useMemo(() => {
     return editOrderItems
@@ -1338,6 +1401,7 @@ export default function WholesalerOrdersClient() {
           pckStatus: line.pckStatus || 'Pending',
           selectedVariations: line.selectedVariations || [],
           variationLabel: line.variationLabel || '',
+          manufacturingDescription: (line.manufacturingDescription || '').trim(),
         })),
         subtotal: editModalTaxCalc.taxType === 'inclusive' ? Number(editModalTaxCalc.taxableAmount) : (Number(editModalSubtotal) || 0),
         tax: Number(editModalTax) || 0,
@@ -3007,6 +3071,13 @@ export default function WholesalerOrdersClient() {
                               )}
 
                               {/* Bottom Controls: Mfg Toggle + Quantity Stepper */}
+                              {/* Manufacturing Note Input */}
+                              {renderWholesaleMfgNoteField(
+                                line.manufacturingDescription,
+                                (val) => handleAddManufacturingNoteChange(lineKey, val)
+                              )}
+
+                              {/* Bottom Controls: Mfg Toggle + Quantity Stepper */}
                               <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                                 {/* Manufacturing Toggle */}
                                 <button
@@ -3270,6 +3341,12 @@ export default function WholesalerOrdersClient() {
                                 ₹{item.totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                               </span>
                             </div>
+
+                            {renderWholesaleMfgNoteField(
+                              item.manufacturingDescription,
+                              (val) => handleAddManufacturingNoteChange(lineKey, val),
+                              'Mfg note for this item...'
+                            )}
                           </div>
                         );
                         })}
@@ -3469,6 +3546,12 @@ export default function WholesalerOrdersClient() {
                         <p className="text-[11px] text-slate-500 font-mono">
                           Quantity: <strong className="text-slate-800">{item.quantity} {item.unit}</strong> • Rate: ₹{item.assignedPrice || item.standardPrice}
                         </p>
+                        {item.manufacturingDescription && (
+                          <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-1.5 py-0.5 mt-1 inline-flex items-center gap-1">
+                            <FileText size={10} className="shrink-0 text-amber-600" />
+                            <span>Mfg Note: {item.manufacturingDescription}</span>
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -3565,6 +3648,12 @@ export default function WholesalerOrdersClient() {
                       <p className="text-[11px] text-slate-500 font-mono">
                         {item.quantity} {item.unit} x ₹{item.assignedPrice || item.standardPrice}
                       </p>
+                      {item.manufacturingDescription && (
+                        <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-1.5 py-0.5 mt-1 inline-flex items-center gap-1">
+                          <FileText size={10} className="shrink-0 text-amber-600" />
+                          <span>Mfg Note: {item.manufacturingDescription}</span>
+                        </p>
+                      )}
                     </div>
                     <span className="font-mono font-bold text-slate-900">
                       ₹{item.totalAmount || item.quantity * (item.assignedPrice || 0)}
@@ -3875,6 +3964,12 @@ export default function WholesalerOrdersClient() {
                               handleAddAnotherEditLine
                             )}
 
+                            {/* Manufacturing Note Input */}
+                            {renderWholesaleMfgNoteField(
+                              line.manufacturingDescription,
+                              (val) => handleEditManufacturingNoteChange(lineKey, val)
+                            )}
+
                             {/* Bottom Controls: Mfg Toggle + Quantity Stepper */}
                             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                               {/* Manufacturing Toggle */}
@@ -4128,6 +4223,12 @@ export default function WholesalerOrdersClient() {
                                 ₹{item.totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                               </span>
                             </div>
+
+                            {renderWholesaleMfgNoteField(
+                              item.manufacturingDescription,
+                              (val) => handleEditManufacturingNoteChange(lineKey, val),
+                              'Mfg note for this item...'
+                            )}
                           </div>
                         );
                         })}

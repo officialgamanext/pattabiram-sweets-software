@@ -902,6 +902,7 @@ export default function ManufacturingPortalClient() {
           if (
             searchTerm &&
             !rawName.toLowerCase().includes(searchTerm.toLowerCase()) &&
+            !(uItem.variationLabel || '').toLowerCase().includes(searchTerm.toLowerCase()) &&
             !(category || '').toLowerCase().includes(searchTerm.toLowerCase()) &&
             !orderCodeDisplay.toLowerCase().includes(searchTerm.toLowerCase()) &&
             !(order.customerName || '').toLowerCase().includes(searchTerm.toLowerCase()) &&
@@ -992,6 +993,12 @@ export default function ManufacturingPortalClient() {
             .map((it) => ({
               ...it,
               totalQuantity: roundUpMfgQty(it.totalQuantity, it.unit),
+              variationBreakdown: (it.variationBreakdown || [])
+                .map((v) => ({
+                  ...v,
+                  totalQuantity: roundUpMfgQty(v.totalQuantity, it.unit),
+                }))
+                .sort((a, b) => a.variationLabel.localeCompare(b.variationLabel)),
               orders: it.orders.map((o) => ({
                 ...o,
                 quantity: roundUpMfgQty(o.quantity, it.unit),
@@ -1920,6 +1927,29 @@ export default function ManufacturingPortalClient() {
                                 <span>Move to Packing</span>
                               </button>
                             </div>
+
+                            {/* Variation-Wise Quantity Breakdown in Slot */}
+                            {item.variationBreakdown && item.variationBreakdown.length > 0 && (
+                              <div className="bg-indigo-50/70 p-2 rounded-lg border border-indigo-200/80 space-y-1.5">
+                                <p className="text-[9px] font-extrabold text-indigo-900 uppercase tracking-wider">
+                                  Variation-Wise Cooking Qty ({item.unit}):
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {item.variationBreakdown.map((vb, vIdx) => (
+                                    <div
+                                      key={vIdx}
+                                      className="bg-white px-2 py-1 rounded-md border border-indigo-200 shadow-2xs flex items-center gap-1.5 text-[10.5px]"
+                                    >
+                                      <span className="font-bold text-slate-800">{vb.variationLabel}</span>
+                                      <span className="text-slate-300">&bull;</span>
+                                      <span className="font-mono font-black text-[#02626D]">
+                                        {vb.totalQuantity} {item.unit}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
 
                             {/* Orders Breakdown */}
                             <div className="space-y-1 pt-1 border-t border-slate-100">

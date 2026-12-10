@@ -249,14 +249,8 @@ const ProductCatalogTile = React.memo(function ProductCatalogTile({
 
   return (
     <div
-      onClick={() => {
-        if (!isAdded) {
-          onOpenQtyModal(prod, false);
-        }
-      }}
-      className={`group relative rounded-xl p-2 flex flex-col justify-between transition-all duration-150 select-none ${
-        !isAdded ? 'cursor-pointer hover:scale-[1.01] active:scale-[0.99]' : ''
-      } ${
+      onClick={() => onOpenQtyModal(prod, false)}
+      className={`group relative rounded-xl p-2 flex flex-col justify-between transition-all duration-150 select-none cursor-pointer hover:scale-[1.01] active:scale-[0.99] ${
         isAdded
           ? 'bg-[#02626D]/[0.03] border-2 border-[#02626D] shadow-sm ring-1 ring-[#02626D]/20'
           : 'bg-white border border-slate-200/90 hover:border-[#02626D]/50 hover:shadow-md'
@@ -567,6 +561,7 @@ export default function CreateOrderClient() {
 
   // Items State
   const [itemsMaster, setItemsMaster] = useState<ItemMasterOption[]>([]);
+  const [variationMaster, setVariationMaster] = useState<{ id: string; name: string }[]>([]);
   const [utilitiesMaster, setUtilitiesMaster] = useState<UtilityOption[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItemLine[]>([]);
 
@@ -618,6 +613,10 @@ export default function CreateOrderClient() {
   const [modalMfgNote, setModalMfgNote] = useState<string>('');
   const [modalPckNote, setModalPckNote] = useState<string>('');
   const [modalSelectedVariations, setModalSelectedVariations] = useState<Record<string, string>>({});
+  const [modalExtraVariations, setModalExtraVariations] = useState<Array<{ variationName: string; value: string }>>([]);
+  const [showModalAddVariation, setShowModalAddVariation] = useState<boolean>(false);
+  const [newModalVarName, setNewModalVarName] = useState<string>('');
+  const [newModalVarValue, setNewModalVarValue] = useState<string>('');
   // Per-product customisation modal state
   const [modalIsCustomised, setModalIsCustomised] = useState<boolean>(false);
   const [modalCustNoOfBoxes, setModalCustNoOfBoxes] = useState<string>('');
@@ -1053,6 +1052,21 @@ export default function CreateOrderClient() {
     return () => unsubItems();
   }, []);
 
+  // 2.0.5 Subscribe to Variations Master
+  useEffect(() => {
+    const unsubVars = onSnapshot(query(collection(db, 'variations')), (snap) => {
+      const list = snap.docs
+        .map((d) => ({
+          id: d.id,
+          name: (d.data().name || '').trim(),
+        }))
+        .filter((v) => Boolean(v.name));
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      setVariationMaster(list);
+    });
+    return () => unsubVars();
+  }, []);
+
   // 2.1 Subscribe to Festival Boxes
   useEffect(() => {
     const unsub = onSnapshot(query(collection(db, 'festival_boxes')), (snap) => {
@@ -1445,6 +1459,10 @@ export default function CreateOrderClient() {
     setModalMfgNote('');
     setModalPckNote('');
     setModalSelectedVariations({});
+    setModalExtraVariations([]);
+    setShowModalAddVariation(false);
+    setNewModalVarName('');
+    setNewModalVarValue('');
     setModalIsCustomised(false);
     setModalCustNoOfBoxes('');
     setModalCustBoxType('');
@@ -1469,14 +1487,28 @@ export default function CreateOrderClient() {
     });
 
     const initialVars: Record<string, string> = {};
+    const extraVars: Array<{ variationName: string; value: string }> = [];
+    const prodVarNames = new Set(
+      (prod.variations || [])
+        .filter((v) => v.variationName && Array.isArray(v.values) && v.values.length > 0)
+        .map((v) => v.variationName.toLowerCase())
+    );
     if (isEdit && existing?.selectedVariations) {
       existing.selectedVariations.forEach((sv) => {
         if (sv.variationName && sv.value) {
-          initialVars[sv.variationName] = sv.value;
+          if (prodVarNames.has(sv.variationName.toLowerCase())) {
+            initialVars[sv.variationName] = sv.value;
+          } else {
+            extraVars.push({ variationName: sv.variationName, value: sv.value });
+          }
         }
       });
     }
     setModalSelectedVariations(initialVars);
+    setModalExtraVariations(extraVars);
+    setShowModalAddVariation(false);
+    setNewModalVarName(variationMaster[0]?.name || '');
+    setNewModalVarValue('');
 
     // By default for new items, do NOT pre-fill any number like 1!
     setModalQuantityInput(isEdit && existing?.quantity ? String(existing.quantity) : '');
@@ -1584,6 +1616,15 @@ export default function CreateOrderClient() {
       }
       selectedVarsArr.push({ variationName: v.variationName, value: chosen });
     }
+    // Include any extra variation added on the fly
+    for (const ev of modalExtraVariations) {
+      if (ev.variationName.trim() && ev.value.trim()) {
+        selectedVarsArr.push({ variationName: ev.variationName.trim(), value: ev.value.trim() });
+      }
+    }
+    if (showModalAddVariation && newModalVarName.trim() && newModalVarValue.trim()) {
+      selectedVarsArr.push({ variationName: newModalVarName.trim(), value: newModalVarValue.trim() });
+    }
     const variationLabel = selectedVarsArr.map((sv) => `${sv.variationName}: ${sv.value}`).join(', ');
 
     const qtyVal = parseFloat(modalQuantityInput);
@@ -1682,7 +1723,7 @@ export default function CreateOrderClient() {
     }
 
     resetQtyModalState();
-  }, [qtyModalProduct, modalQuantityInput, modalMfgNote, modalPckNote, modalSelectedVariations, computeModalItemCustomisation, resetQtyModalState, checkSlotExceeded, orderItems, orderSlot, effectiveTargetDate]);
+  }, [qtyModalProduct, modalQuantityInput, modalMfgNote, modalPckNote, modalSelectedVariations, modalExtraVariations, showModalAddVariation, newModalVarName, newModalVarValue, computeModalItemCustomisation, resetQtyModalState, checkSlotExceeded, orderItems, orderSlot, effectiveTargetDate]);
 
   // Inline Note Changer for Cart Items
   const handleItemNoteChange = useCallback((lineKey: string, type: 'mfg' | 'pck', val: string) => {
@@ -5013,15 +5054,33 @@ export default function CreateOrderClient() {
               }}
               className="space-y-4"
             >
-              {/* Variation Selector (shown only if product has variations) */}
+              {/* Variation Selector + Optional Add Variation */}
               {(() => {
                 const activeVars = (qtyModalProduct.prod.variations || []).filter(
                   (v) => v.variationName && Array.isArray(v.values) && v.values.length > 0
                 );
-                if (activeVars.length === 0) return null;
 
                 return (
                   <div className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-indigo-950">
+                        {activeVars.length > 0 ? 'Item Variations' : 'Variations (Optional)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowModalAddVariation((prev) => !prev);
+                          if (!newModalVarName && variationMaster.length > 0) {
+                            setNewModalVarName(variationMaster[0].name);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer transition-colors"
+                      >
+                        <Plus size={11} />
+                        <span>{showModalAddVariation ? 'Cancel' : 'Add Variation'}</span>
+                      </button>
+                    </div>
+
                     {activeVars.map((v) => (
                       <div key={v.variationId || v.variationName}>
                         <label className="block text-xs font-bold text-indigo-950 mb-1.5">
@@ -5053,6 +5112,86 @@ export default function CreateOrderClient() {
                         </div>
                       </div>
                     ))}
+
+                    {modalExtraVariations.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {modalExtraVariations.map((ev, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#02626D] text-white text-xs font-bold shadow-2xs"
+                          >
+                            <span>{ev.variationName}: {ev.value}</span>
+                            <button
+                              type="button"
+                              onClick={() => setModalExtraVariations((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-white/80 hover:text-white cursor-pointer"
+                            >
+                              <X size={11} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {showModalAddVariation && (
+                      <div className="p-2.5 rounded-lg bg-white border border-indigo-200 space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-1">Variation</label>
+                            {variationMaster.length > 0 ? (
+                              <select
+                                value={newModalVarName}
+                                onChange={(e) => setNewModalVarName(e.target.value)}
+                                className="w-full h-8 px-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#02626D]"
+                              >
+                                {variationMaster.map((vm) => (
+                                  <option key={vm.id} value={vm.name}>
+                                    {vm.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                placeholder="e.g. Size"
+                                value={newModalVarName}
+                                onChange={(e) => setNewModalVarName(e.target.value)}
+                                className="w-full h-8 px-2 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white focus:outline-none focus:border-[#02626D]"
+                              />
+                            )}
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-1">Value</label>
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                placeholder="e.g. 32"
+                                value={newModalVarValue}
+                                onChange={(e) => setNewModalVarValue(e.target.value)}
+                                className="w-full h-8 px-2 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white focus:outline-none focus:border-[#02626D]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const vName = (newModalVarName || variationMaster[0]?.name || '').trim();
+                                  const vVal = newModalVarValue.trim();
+                                  if (!vName || !vVal) {
+                                    toast.warning('Variation Required', 'Enter variation name and value.');
+                                    return;
+                                  }
+                                  setModalExtraVariations((prev) => [...prev, { variationName: vName, value: vVal }]);
+                                  setNewModalVarValue('');
+                                  setShowModalAddVariation(false);
+                                }}
+                                className="h-8 px-2.5 rounded-lg bg-[#02626D] hover:bg-[#014d56] text-white text-[11px] font-bold cursor-pointer shrink-0"
+                              >
+                                Add
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}

@@ -888,7 +888,14 @@ export default function WholesalerOrderDetailClient({ orderId }: { orderId: stri
                         </div>
 
                         <div>
-                          <p className="font-bold text-slate-900">{line.name || line.itemName}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-slate-900">{line.name || line.itemName}</p>
+                            {(line as any).variationLabel && (
+                              <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                {(line as any).variationLabel}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-slate-400 font-mono">
                             {line.code || 'ITEM'} • {line.category || 'General'}
                           </p>

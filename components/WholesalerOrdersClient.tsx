@@ -91,6 +91,7 @@ export interface PriceListRecord {
 }
 
 export interface WholesalerOrderLineItem {
+  lineId?: string;
   itemId: string;
   name: string;
   itemName?: string;
@@ -105,6 +106,9 @@ export interface WholesalerOrderLineItem {
   needsManufacturing?: boolean;
   mfgStatus?: 'Pending' | 'Manufacturing Started' | 'Moved to Packing' | 'Not Required';
   pckStatus?: 'Pending' | 'Packing Started' | 'Moved to Store';
+  variations?: Array<{ variationId: string; variationName: string; values: string[] }>;
+  selectedVariations?: Array<{ variationName: string; value: string }>;
+  variationLabel?: string;
 }
 
 export interface PaymentEntry {
@@ -239,7 +243,11 @@ export default function WholesalerOrdersClient() {
   const [loading, setLoading] = useState(true);
   const [wholesalers, setWholesalers] = useState<WholesalerItem[]>([]);
   const [items, setItems] = useState<ItemRecord[]>([]);
+  const [variationMaster, setVariationMaster] = useState<{ id: string; name: string }[]>([]);
   const [priceLists, setPriceLists] = useState<PriceListRecord[]>([]);
+  const [customVarTargetKey, setCustomVarTargetKey] = useState<string | null>(null);
+  const [customVarNameInput, setCustomVarNameInput] = useState<string>('');
+  const [customVarValInput, setCustomVarValInput] = useState<string>('');
   const { settings: businessSettings } = useBusinessSettings();
   
   const [searchQuery, setSearchQuery] = useState('');
@@ -381,11 +389,28 @@ export default function WholesalerOrdersClient() {
       }
     );
 
+    // 5. Variations Master
+    const unsubVariations = onSnapshot(
+      collection(db, 'variations'),
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((d) => ({
+            id: d.id,
+            name: (d.data().name || '').trim(),
+          }))
+          .filter((v) => Boolean(v.name));
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        setVariationMaster(list);
+      },
+      () => {}
+    );
+
     return () => {
       unsubWholesalers();
       unsubItems();
       unsubPriceLists();
       unsubOrders();
+      unsubVariations();
     };
   }, []);
 
@@ -432,9 +457,10 @@ export default function WholesalerOrdersClient() {
         });
       }
 
-      const initialLines: WholesalerOrderLineItem[] = items.map((item) => {
+      const initialLines: WholesalerOrderLineItem[] = items.map((item, idx) => {
         const customRate = priceMap.get(item.id) || item.price;
         return {
+          lineId: `wso-add-${item.id}-${idx}-${Date.now()}`,
           itemId: item.id,
           name: item.name,
           itemName: item.name,
@@ -449,6 +475,9 @@ export default function WholesalerOrdersClient() {
           needsManufacturing: false,
           mfgStatus: 'Not Required',
           pckStatus: 'Pending',
+          variations: Array.isArray(item.variations) ? item.variations : [],
+          selectedVariations: [],
+          variationLabel: '',
         };
       });
       setOrderItems(initialLines);
@@ -457,11 +486,14 @@ export default function WholesalerOrdersClient() {
     }
   };
 
-  // Quantity Change Handler in Order Modal
-  const handleQuantityChange = (itemId: string, qty: number) => {
+  const getLineKey = (line: WholesalerOrderLineItem, fallbackIdx?: number) =>
+    line.lineId || `${line.itemId}${fallbackIdx !== undefined ? `-${fallbackIdx}` : ''}`;
+
+  // Quantity Change Handler in Order Modal (keyed by lineId)
+  const handleQuantityChange = (lineKey: string, qty: number) => {
     setOrderItems((prev) =>
       prev.map((line) => {
-        if (line.itemId === itemId) {
+        if ((line.lineId || line.itemId) === lineKey) {
           const newQty = Math.max(0, Math.round(qty * 100) / 100);
           return {
             ...line,
@@ -474,11 +506,70 @@ export default function WholesalerOrdersClient() {
     );
   };
 
-  // Toggle manufacturing flag for a single line in Add Order Modal
-  const handleToggleAddMfg = (itemId: string) => {
+  // Remove or Reset a line in Add Order Modal
+  const handleRemoveAddLine = (lineKey: string) => {
+    setOrderItems((prev) => {
+      const target = prev.find((l) => (l.lineId || l.itemId) === lineKey);
+      if (!target) return prev;
+      const sameItemCount = prev.filter((l) => l.itemId === target.itemId).length;
+      if (sameItemCount > 1) {
+        return prev.filter((l) => (l.lineId || l.itemId) !== lineKey);
+      }
+      return prev.map((l) =>
+        (l.lineId || l.itemId) === lineKey
+          ? { ...l, quantity: 0, totalAmount: 0, selectedVariations: [], variationLabel: '' }
+          : l
+      );
+    });
+  };
+
+  // Select Variation on a line in Add Order Modal
+  const handleSelectAddVariation = (lineKey: string, variationName: string, value: string) => {
     setOrderItems((prev) =>
       prev.map((line) => {
-        if (line.itemId === itemId) {
+        if ((line.lineId || line.itemId) !== lineKey) return line;
+        const current = Array.isArray(line.selectedVariations) ? [...line.selectedVariations] : [];
+        const existingIdx = current.findIndex((sv) => sv.variationName.toLowerCase() === variationName.toLowerCase());
+        if (existingIdx >= 0) {
+          current[existingIdx] = { variationName, value };
+        } else {
+          current.push({ variationName, value });
+        }
+        const label = current.map((sv) => `${sv.variationName}: ${sv.value}`).join(', ');
+        return {
+          ...line,
+          selectedVariations: current,
+          variationLabel: label,
+        };
+      })
+    );
+  };
+
+  // Duplicate / Add Another Separate Line for an Item in Add Order Modal
+  const handleAddAnotherAddLine = (sourceLine: WholesalerOrderLineItem) => {
+    const newLine: WholesalerOrderLineItem = {
+      ...sourceLine,
+      lineId: `wso-add-${sourceLine.itemId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      quantity: 0,
+      totalAmount: 0,
+      selectedVariations: [],
+      variationLabel: '',
+    };
+    setOrderItems((prev) => {
+      const idx = prev.findIndex((l) => (l.lineId || l.itemId) === (sourceLine.lineId || sourceLine.itemId));
+      if (idx === -1) return [...prev, newLine];
+      const next = [...prev];
+      next.splice(idx + 1, 0, newLine);
+      return next;
+    });
+    toast.info('New Item Line Added', `Choose variation & quantity for ${sourceLine.name}.`);
+  };
+
+  // Toggle manufacturing flag for a single line in Add Order Modal
+  const handleToggleAddMfg = (lineKey: string) => {
+    setOrderItems((prev) =>
+      prev.map((line) => {
+        if ((line.lineId || line.itemId) === lineKey) {
           const isNowMfg = !line.needsManufacturing;
           return {
             ...line,
@@ -571,6 +662,22 @@ export default function WholesalerOrdersClient() {
       return;
     }
 
+    // Validate required variations for any item that has variations configured
+    for (const line of selectedLines) {
+      const activeVars = (line.variations || []).filter(
+        (v) => v.variationName && Array.isArray(v.values) && v.values.length > 0
+      );
+      for (const v of activeVars) {
+        const picked = line.selectedVariations?.find(
+          (sv) => sv.variationName.toLowerCase() === v.variationName.toLowerCase() && sv.value
+        );
+        if (!picked) {
+          toast.warning('Select Variation', `Please select ${v.variationName} for ${line.name}.`);
+          return;
+        }
+      }
+    }
+
     setIsSavingOrder(true);
     const newOrderId = `WSO-${Date.now().toString().slice(-6)}`;
 
@@ -606,9 +713,13 @@ export default function WholesalerOrdersClient() {
         customerName: wholesalerName,
         customerMobile: wholesalerMobile,
         items: selectedLines.map((line) => ({
+          lineId: line.lineId || `wso-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           itemId: line.itemId || '',
           name: line.name || '',
           itemName: line.name || '',
+          code: line.code || '',
+          category: line.category || '',
+          imageUrl: line.imageUrl || '',
           unit: line.unit || 'Kg',
           standardPrice: Number(line.standardPrice) || 0,
           assignedPrice: Number(line.assignedPrice) || 0,
@@ -617,6 +728,8 @@ export default function WholesalerOrdersClient() {
           needsManufacturing: Boolean(line.needsManufacturing),
           mfgStatus: line.needsManufacturing ? 'Pending' : 'Not Required',
           pckStatus: 'Pending',
+          selectedVariations: line.selectedVariations || [],
+          variationLabel: line.variationLabel || '',
         })),
         subtotal: modalTaxCalc.taxType === 'inclusive' ? Number(modalTaxCalc.taxableAmount) : (Number(modalSubtotal) || 0),
         tax: Number(modalTax) || 0,
@@ -675,18 +788,18 @@ export default function WholesalerOrdersClient() {
   const handleOpenMfgModal = (order: WholesalerOrderRecord) => {
     setMfgModalOrder(order);
     const initialMap: { [itemId: string]: boolean } = {};
-    (order.items || []).forEach((it) => {
+    (order.items || []).forEach((it, idx) => {
       const isSelected = it.needsManufacturing !== false && it.mfgStatus !== 'Not Required';
-      initialMap[it.itemId || it.name] = isSelected;
+      initialMap[it.lineId || `${it.itemId || it.name}__${idx}`] = isSelected;
     });
     setMfgItemSelections(initialMap);
   };
 
   // Toggle individual item in Mfg Modal
-  const handleToggleMfgSelection = (itemId: string) => {
+  const handleToggleMfgSelection = (itemKey: string) => {
     setMfgItemSelections((prev) => ({
       ...prev,
-      [itemId]: !prev[itemId],
+      [itemKey]: !prev[itemKey],
     }));
   };
 
@@ -694,8 +807,8 @@ export default function WholesalerOrdersClient() {
   const handleSetAllMfg = (selectAll: boolean) => {
     if (!mfgModalOrder) return;
     const next: { [itemId: string]: boolean } = {};
-    (mfgModalOrder.items || []).forEach((it) => {
-      next[it.itemId || it.name] = selectAll;
+    (mfgModalOrder.items || []).forEach((it, idx) => {
+      next[it.lineId || `${it.itemId || it.name}__${idx}`] = selectAll;
     });
     setMfgItemSelections(next);
   };
@@ -705,8 +818,8 @@ export default function WholesalerOrdersClient() {
     if (!mfgModalOrder) return;
     try {
       setIsUpdatingMfg(true);
-      const updatedItems = (mfgModalOrder.items || []).map((it) => {
-        const key = it.itemId || it.name;
+      const updatedItems = (mfgModalOrder.items || []).map((it, idx) => {
+        const key = it.lineId || `${it.itemId || it.name}__${idx}`;
         const isSelected = Boolean(mfgItemSelections[key]);
         return {
           ...it,
@@ -797,21 +910,45 @@ export default function WholesalerOrdersClient() {
       });
     }
 
-    // Build line items map from existing order
-    const existingMap = new Map<string, WholesalerOrderLineItem>();
-    (order.items || []).forEach((it) => {
-      existingMap.set(it.itemId || it.name, it);
+    // Build line items preserving ALL saved lines (including multiple variations of the same item)
+    const lines: WholesalerOrderLineItem[] = [];
+    const matchedItemIds = new Set<string>();
+
+    (order.items || []).forEach((existing, idx) => {
+      const masterItem = items.find((m) => m.id === existing.itemId || m.name === existing.name);
+      if (masterItem) matchedItemIds.add(masterItem.id);
+      const customRate = existing.assignedPrice || (masterItem ? priceMap.get(masterItem.id) : undefined) || existing.standardPrice || masterItem?.price || 0;
+      const qty = existing.quantity || 0;
+      const needsMfg = existing.needsManufacturing === true && existing.mfgStatus !== 'Not Required';
+
+      lines.push({
+        lineId: existing.lineId || `wso-edit-existing-${existing.itemId || idx}-${idx}`,
+        itemId: masterItem?.id || existing.itemId || '',
+        name: masterItem?.name || existing.name || existing.itemName || '',
+        itemName: masterItem?.name || existing.itemName || existing.name || '',
+        code: masterItem?.code || existing.code || '',
+        category: masterItem?.category || existing.category || '',
+        imageUrl: masterItem?.imageUrl || existing.imageUrl || '',
+        unit: masterItem?.unit || existing.unit || 'Kg',
+        standardPrice: masterItem?.price ?? existing.standardPrice ?? customRate,
+        assignedPrice: customRate,
+        quantity: qty,
+        totalAmount: Math.round(customRate * qty * 100) / 100,
+        needsManufacturing: needsMfg,
+        mfgStatus: existing.mfgStatus || (needsMfg ? 'Pending' : 'Not Required'),
+        pckStatus: existing.pckStatus || 'Pending',
+        variations: masterItem && Array.isArray(masterItem.variations) ? masterItem.variations : (existing.variations || []),
+        selectedVariations: Array.isArray(existing.selectedVariations) ? existing.selectedVariations : [],
+        variationLabel: existing.variationLabel || '',
+      });
     });
 
-    const lines: WholesalerOrderLineItem[] = items.map((item) => {
-      const existing = existingMap.get(item.id) || existingMap.get(item.name);
-      const customRate = existing?.assignedPrice || priceMap.get(item.id) || item.price;
-      const qty = existing?.quantity || 0;
-      const needsMfg = existing
-        ? existing.needsManufacturing === true && existing.mfgStatus !== 'Not Required'
-        : false;
-
-      return {
+    // Add remaining catalog items that are not yet in the order
+    items.forEach((item, idx) => {
+      if (matchedItemIds.has(item.id)) return;
+      const customRate = priceMap.get(item.id) || item.price;
+      lines.push({
+        lineId: `wso-edit-${item.id}-${idx}`,
         itemId: item.id,
         name: item.name,
         itemName: item.name,
@@ -821,12 +958,15 @@ export default function WholesalerOrdersClient() {
         unit: item.unit,
         standardPrice: item.price,
         assignedPrice: customRate,
-        quantity: qty,
-        totalAmount: Math.round(customRate * qty * 100) / 100,
-        needsManufacturing: needsMfg,
-        mfgStatus: existing?.mfgStatus || (needsMfg ? 'Pending' : 'Not Required'),
-        pckStatus: existing?.pckStatus || 'Pending',
-      };
+        quantity: 0,
+        totalAmount: 0,
+        needsManufacturing: false,
+        mfgStatus: 'Not Required',
+        pckStatus: 'Pending',
+        variations: Array.isArray(item.variations) ? item.variations : [],
+        selectedVariations: [],
+        variationLabel: '',
+      });
     });
 
     setEditOrderItems(lines);
@@ -836,10 +976,10 @@ export default function WholesalerOrdersClient() {
   };
 
   // Quantity Change Handler in Edit Modal
-  const handleEditQuantityChange = (itemId: string, qty: number) => {
+  const handleEditQuantityChange = (lineKey: string, qty: number) => {
     setEditOrderItems((prev) =>
       prev.map((line) => {
-        if (line.itemId === itemId) {
+        if ((line.lineId || line.itemId) === lineKey) {
           const newQty = Math.max(0, Math.round(qty * 100) / 100);
           return {
             ...line,
@@ -852,11 +992,70 @@ export default function WholesalerOrdersClient() {
     );
   };
 
-  // Toggle Mfg in Edit Modal
-  const handleToggleEditMfg = (itemId: string) => {
+  // Remove or Reset a line in Edit Modal
+  const handleRemoveEditLine = (lineKey: string) => {
+    setEditOrderItems((prev) => {
+      const target = prev.find((l) => (l.lineId || l.itemId) === lineKey);
+      if (!target) return prev;
+      const sameItemCount = prev.filter((l) => l.itemId === target.itemId).length;
+      if (sameItemCount > 1) {
+        return prev.filter((l) => (l.lineId || l.itemId) !== lineKey);
+      }
+      return prev.map((l) =>
+        (l.lineId || l.itemId) === lineKey
+          ? { ...l, quantity: 0, totalAmount: 0, selectedVariations: [], variationLabel: '' }
+          : l
+      );
+    });
+  };
+
+  // Select Variation on a line in Edit Modal
+  const handleSelectEditVariation = (lineKey: string, variationName: string, value: string) => {
     setEditOrderItems((prev) =>
       prev.map((line) => {
-        if (line.itemId === itemId) {
+        if ((line.lineId || line.itemId) !== lineKey) return line;
+        const current = Array.isArray(line.selectedVariations) ? [...line.selectedVariations] : [];
+        const existingIdx = current.findIndex((sv) => sv.variationName.toLowerCase() === variationName.toLowerCase());
+        if (existingIdx >= 0) {
+          current[existingIdx] = { variationName, value };
+        } else {
+          current.push({ variationName, value });
+        }
+        const label = current.map((sv) => `${sv.variationName}: ${sv.value}`).join(', ');
+        return {
+          ...line,
+          selectedVariations: current,
+          variationLabel: label,
+        };
+      })
+    );
+  };
+
+  // Duplicate / Add Another Separate Line for an Item in Edit Modal
+  const handleAddAnotherEditLine = (sourceLine: WholesalerOrderLineItem) => {
+    const newLine: WholesalerOrderLineItem = {
+      ...sourceLine,
+      lineId: `wso-edit-${sourceLine.itemId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      quantity: 0,
+      totalAmount: 0,
+      selectedVariations: [],
+      variationLabel: '',
+    };
+    setEditOrderItems((prev) => {
+      const idx = prev.findIndex((l) => (l.lineId || l.itemId) === (sourceLine.lineId || sourceLine.itemId));
+      if (idx === -1) return [...prev, newLine];
+      const next = [...prev];
+      next.splice(idx + 1, 0, newLine);
+      return next;
+    });
+    toast.info('New Item Line Added', `Choose variation & quantity for ${sourceLine.name}.`);
+  };
+
+  // Toggle Mfg in Edit Modal
+  const handleToggleEditMfg = (lineKey: string) => {
+    setEditOrderItems((prev) =>
+      prev.map((line) => {
+        if ((line.lineId || line.itemId) === lineKey) {
           const isNowMfg = !line.needsManufacturing;
           return {
             ...line,
@@ -866,6 +1065,180 @@ export default function WholesalerOrdersClient() {
         }
         return line;
       })
+    );
+  };
+
+  // Shared variation selector + "+ Add Variation" + "+ Add Another" block for Wholesale Order cards
+  const renderWholesaleCardVariationBlock = (
+    line: WholesalerOrderLineItem,
+    lineKey: string,
+    onSelectVar: (key: string, varName: string, val: string) => void,
+    onAddAnother: (source: WholesalerOrderLineItem) => void
+  ) => {
+    const activeVars = (line.variations || []).filter(
+      (v) => v.variationName && Array.isArray(v.values) && v.values.length > 0
+    );
+    const isAdded = (line.quantity || 0) > 0;
+    const isAddingCustomVar = customVarTargetKey === lineKey;
+    const extraSelected = (line.selectedVariations || []).filter(
+      (sv) => !activeVars.some((av) => av.variationName.toLowerCase() === sv.variationName.toLowerCase())
+    );
+
+    if (activeVars.length === 0 && !isAdded && !isAddingCustomVar && extraSelected.length === 0) {
+      return (
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              setCustomVarTargetKey(lineKey);
+              setCustomVarNameInput(variationMaster[0]?.name || '');
+              setCustomVarValInput('');
+            }}
+            className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50/70 hover:bg-indigo-100 px-2 py-0.5 rounded-md border border-indigo-200/80 cursor-pointer transition-colors"
+          >
+            <Plus size={10} />
+            <span>Add Variation</span>
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-1.5 pt-1 border-t border-slate-100">
+        {activeVars.map((v) => {
+          const selectedVal = line.selectedVariations?.find(
+            (sv) => sv.variationName.toLowerCase() === v.variationName.toLowerCase()
+          )?.value;
+          return (
+            <div key={v.variationId || v.variationName} className="space-y-1">
+              <span className="text-[9.5px] font-bold text-indigo-900 block">
+                {v.variationName}:
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {v.values.map((val) => {
+                  const isPicked = selectedVal === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => onSelectVar(lineKey, v.variationName, val)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                        isPicked
+                          ? 'bg-[#02626D] text-white border-[#02626D] shadow-2xs'
+                          : 'bg-indigo-50/60 text-indigo-800 border-indigo-200 hover:border-[#02626D]'
+                      }`}
+                    >
+                      {val}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+
+        {extraSelected.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {extraSelected.map((sv, sIdx) => (
+              <span
+                key={sIdx}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold"
+              >
+                {sv.variationName}: {sv.value}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {isAddingCustomVar && (
+          <div className="p-2 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-1.5">
+            <div className="flex items-center gap-1">
+              {variationMaster.length > 0 ? (
+                <select
+                  value={customVarNameInput}
+                  onChange={(e) => setCustomVarNameInput(e.target.value)}
+                  className="flex-1 h-7 px-1.5 border border-indigo-200 rounded text-[10.5px] font-semibold bg-white text-slate-800 focus:outline-none"
+                >
+                  {variationMaster.map((vm) => (
+                    <option key={vm.id} value={vm.name}>
+                      {vm.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  placeholder="Variation"
+                  value={customVarNameInput}
+                  onChange={(e) => setCustomVarNameInput(e.target.value)}
+                  className="flex-1 h-7 px-1.5 border border-indigo-200 rounded text-[10.5px] bg-white text-slate-800 focus:outline-none"
+                />
+              )}
+              <input
+                type="text"
+                placeholder="Value (e.g. 32)"
+                value={customVarValInput}
+                onChange={(e) => setCustomVarValInput(e.target.value)}
+                className="flex-1 h-7 px-1.5 border border-indigo-200 rounded text-[10.5px] bg-white text-slate-800 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => setCustomVarTargetKey(null)}
+                className="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600 bg-white border border-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const vName = (customVarNameInput || variationMaster[0]?.name || '').trim();
+                  const vVal = customVarValInput.trim();
+                  if (!vName || !vVal) {
+                    toast.warning('Variation Required', 'Enter variation name and value.');
+                    return;
+                  }
+                  onSelectVar(lineKey, vName, vVal);
+                  setCustomVarTargetKey(null);
+                  setCustomVarValInput('');
+                }}
+                className="px-2 py-0.5 rounded text-[10px] font-bold text-white bg-[#02626D] hover:bg-[#014d56] cursor-pointer"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+          {!isAddingCustomVar && (
+            <button
+              type="button"
+              onClick={() => {
+                setCustomVarTargetKey(lineKey);
+                setCustomVarNameInput(variationMaster[0]?.name || '');
+                setCustomVarValInput('');
+              }}
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50/70 hover:bg-indigo-100 px-2 py-0.5 rounded-md border border-indigo-200/80 cursor-pointer transition-colors"
+            >
+              <Plus size={10} />
+              <span>Add Variation</span>
+            </button>
+          )}
+          {isAdded && (
+            <button
+              type="button"
+              onClick={() => onAddAnother(line)}
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-[#02626D] hover:text-white bg-[#02626D]/10 hover:bg-[#02626D] px-2 py-0.5 rounded-md border border-[#02626D]/30 cursor-pointer transition-colors ml-auto"
+              title="Add another separate item line (e.g. with a different variation)"
+            >
+              <Plus size={10} />
+              <span>{activeVars.length > 0 ? 'Add Another Variation' : 'Add New Item'}</span>
+            </button>
+          )}
+        </div>
+      </div>
     );
   };
 
@@ -914,6 +1287,22 @@ export default function WholesalerOrdersClient() {
       return;
     }
 
+    // Validate required variations for any item that has variations configured
+    for (const line of selectedLines) {
+      const activeVars = (line.variations || []).filter(
+        (v) => v.variationName && Array.isArray(v.values) && v.values.length > 0
+      );
+      for (const v of activeVars) {
+        const picked = line.selectedVariations?.find(
+          (sv) => sv.variationName.toLowerCase() === v.variationName.toLowerCase() && sv.value
+        );
+        if (!picked) {
+          toast.warning('Select Variation', `Please select ${v.variationName} for ${line.name}.`);
+          return;
+        }
+      }
+    }
+
     try {
       setIsUpdatingOrder(true);
       const hasMfgItems = selectedLines.some((l) => Boolean(l.needsManufacturing));
@@ -927,9 +1316,13 @@ export default function WholesalerOrdersClient() {
         deliveryAddress: editIsTransportRequired ? editDeliveryAddress : '',
         packingCharges: editPackingChargesVal,
         items: selectedLines.map((line) => ({
+          lineId: line.lineId || `wso-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           itemId: line.itemId || '',
           name: line.name || '',
           itemName: line.name || '',
+          code: line.code || '',
+          category: line.category || '',
+          imageUrl: line.imageUrl || '',
           unit: line.unit || 'Kg',
           standardPrice: Number(line.standardPrice) || 0,
           assignedPrice: Number(line.assignedPrice) || 0,
@@ -943,6 +1336,8 @@ export default function WholesalerOrdersClient() {
               ? 'Moved to Packing'
               : line.mfgStatus || 'Pending',
           pckStatus: line.pckStatus || 'Pending',
+          selectedVariations: line.selectedVariations || [],
+          variationLabel: line.variationLabel || '',
         })),
         subtotal: editModalTaxCalc.taxType === 'inclusive' ? Number(editModalTaxCalc.taxableAmount) : (Number(editModalSubtotal) || 0),
         tax: Number(editModalTax) || 0,
@@ -2540,14 +2935,15 @@ export default function WholesalerOrdersClient() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                        {filteredAddItems.map((line) => {
+                        {filteredAddItems.map((line, idx) => {
+                          const lineKey = getLineKey(line, idx);
                           const isAdded = (line.quantity || 0) > 0;
                           const isMfg = Boolean(line.needsManufacturing);
                           const hasCustomPrice = line.assignedPrice !== line.standardPrice;
 
                           return (
                             <div
-                              key={line.itemId}
+                              key={lineKey}
                               className={`rounded-xl p-3 border transition-all duration-150 flex flex-col justify-between gap-2.5 ${
                                 isAdded
                                   ? 'bg-white border-[#02626D] shadow-xs ring-1 ring-[#02626D]/20'
@@ -2566,9 +2962,16 @@ export default function WholesalerOrdersClient() {
                                 </div>
 
                                 <div className="flex-1 min-w-0">
-                                  <h4 className="text-xs font-bold text-slate-900 truncate" title={line.name}>
-                                    {line.name}
-                                  </h4>
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    <h4 className="text-xs font-bold text-slate-900 truncate" title={line.name}>
+                                      {line.name}
+                                    </h4>
+                                    {line.variationLabel && (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                        {line.variationLabel}
+                                      </span>
+                                    )}
+                                  </div>
                                   <p className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
                                     {line.code || 'ITEM'} • {line.category || 'General'}
                                   </p>
@@ -2595,12 +2998,20 @@ export default function WholesalerOrdersClient() {
                                 </div>
                               </div>
 
+                              {/* Variation Selector + Add Variation + Add Another */}
+                              {renderWholesaleCardVariationBlock(
+                                line,
+                                lineKey,
+                                handleSelectAddVariation,
+                                handleAddAnotherAddLine
+                              )}
+
                               {/* Bottom Controls: Mfg Toggle + Quantity Stepper */}
                               <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                                 {/* Manufacturing Toggle */}
                                 <button
                                   type="button"
-                                  onClick={() => handleToggleAddMfg(line.itemId)}
+                                  onClick={() => handleToggleAddMfg(lineKey)}
                                   className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer shrink-0 ${
                                     isMfg
                                       ? 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100 shadow-2xs'
@@ -2617,7 +3028,7 @@ export default function WholesalerOrdersClient() {
                                   <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden shadow-2xs">
                                     <button
                                       type="button"
-                                      onClick={() => handleQuantityChange(line.itemId, (line.quantity || 0) - (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
+                                      onClick={() => handleQuantityChange(lineKey, (line.quantity || 0) - (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
                                       className="w-6 h-6 flex items-center justify-center text-slate-500 hover:bg-slate-100 active:bg-slate-200 transition-colors cursor-pointer"
                                       title="Decrease"
                                     >
@@ -2628,13 +3039,13 @@ export default function WholesalerOrdersClient() {
                                       min="0"
                                       step="any"
                                       value={line.quantity === 0 ? '' : line.quantity}
-                                      onChange={(e) => handleQuantityChange(line.itemId, parseFloat(e.target.value) || 0)}
+                                      onChange={(e) => handleQuantityChange(lineKey, parseFloat(e.target.value) || 0)}
                                       placeholder="0"
                                       className="w-12 h-6 text-center text-xs font-bold text-slate-900 bg-transparent border-x border-slate-200 focus:outline-none"
                                     />
                                     <button
                                       type="button"
-                                      onClick={() => handleQuantityChange(line.itemId, (line.quantity || 0) + (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
+                                      onClick={() => handleQuantityChange(lineKey, (line.quantity || 0) + (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
                                       className="w-6 h-6 flex items-center justify-center text-[#02626D] hover:bg-teal-50 active:bg-teal-100 transition-colors cursor-pointer"
                                       title="Increase"
                                     >
@@ -2809,13 +3220,22 @@ export default function WholesalerOrdersClient() {
                       </div>
                     ) : (
                       <div className="max-h-[320px] overflow-y-auto space-y-2 pr-0.5 no-scrollbar divide-y divide-slate-100">
-                        {addSelectedLines.map((item) => (
-                          <div key={item.itemId} className="pt-2 first:pt-0 space-y-1">
+                        {addSelectedLines.map((item, idx) => {
+                          const lineKey = getLineKey(item, idx);
+                          return (
+                          <div key={lineKey} className="pt-2 first:pt-0 space-y-1">
                             <div className="flex items-start justify-between gap-1.5">
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-bold text-slate-900 truncate" title={item.name}>
-                                  {item.name}
-                                </p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="text-xs font-bold text-slate-900 truncate" title={item.name}>
+                                    {item.name}
+                                  </p>
+                                  {item.variationLabel && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                      {item.variationLabel}
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-[10px] text-slate-500">
                                   ₹{item.assignedPrice} / {item.unit}
                                 </p>
@@ -2823,7 +3243,7 @@ export default function WholesalerOrdersClient() {
 
                               <button
                                 type="button"
-                                onClick={() => handleQuantityChange(item.itemId, 0)}
+                                onClick={() => handleRemoveAddLine(lineKey)}
                                 className="text-slate-400 hover:text-red-500 p-0.5 rounded transition-colors cursor-pointer shrink-0"
                                 title="Remove item"
                               >
@@ -2851,7 +3271,8 @@ export default function WholesalerOrdersClient() {
                               </span>
                             </div>
                           </div>
-                        ))}
+                        );
+                        })}
                       </div>
                     )}
                   </div>
@@ -3018,7 +3439,7 @@ export default function WholesalerOrdersClient() {
             {/* Items Checklist Table */}
             <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
               {mfgModalOrder.items?.map((item, idx) => {
-                const key = item.itemId || item.name;
+                const key = item.lineId || `${item.itemId || item.name}__${idx}`;
                 const isSelected = Boolean(mfgItemSelections[key]);
 
                 return (
@@ -3037,7 +3458,14 @@ export default function WholesalerOrdersClient() {
                       </div>
 
                       <div>
-                        <p className="font-bold text-slate-900">{item.name || item.itemName}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-bold text-slate-900">{item.name || item.itemName}</p>
+                          {item.variationLabel && (
+                            <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {item.variationLabel}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-slate-500 font-mono">
                           Quantity: <strong className="text-slate-800">{item.quantity} {item.unit}</strong> • Rate: ₹{item.assignedPrice || item.standardPrice}
                         </p>
@@ -3119,8 +3547,13 @@ export default function WholesalerOrdersClient() {
                 return (
                   <div key={idx} className="py-2.5 flex items-center justify-between">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-bold text-slate-900">{item.name || item.itemName}</p>
+                        {item.variationLabel && (
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            {item.variationLabel}
+                          </span>
+                        )}
                         <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
                           inMfg
                             ? 'bg-teal-50 text-teal-700 border-teal-200'
@@ -3371,14 +3804,15 @@ export default function WholesalerOrdersClient() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                      {filteredEditItems.map((line) => {
+                      {filteredEditItems.map((line, idx) => {
+                        const lineKey = getLineKey(line, idx);
                         const isAdded = (line.quantity || 0) > 0;
                         const isMfg = Boolean(line.needsManufacturing);
                         const hasCustomPrice = line.assignedPrice !== line.standardPrice;
 
                         return (
                           <div
-                            key={line.itemId}
+                            key={lineKey}
                             className={`rounded-xl p-3 border transition-all duration-150 flex flex-col justify-between gap-2.5 ${
                               isAdded
                                 ? 'bg-white border-[#02626D] shadow-xs ring-1 ring-[#02626D]/20'
@@ -3397,9 +3831,16 @@ export default function WholesalerOrdersClient() {
                               </div>
 
                               <div className="flex-1 min-w-0">
-                                <h4 className="text-xs font-bold text-slate-900 truncate" title={line.name}>
-                                  {line.name}
-                                </h4>
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  <h4 className="text-xs font-bold text-slate-900 truncate" title={line.name}>
+                                    {line.name}
+                                  </h4>
+                                  {line.variationLabel && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                      {line.variationLabel}
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
                                   {line.code || 'ITEM'} • {line.category || 'General'}
                                 </p>
@@ -3426,12 +3867,20 @@ export default function WholesalerOrdersClient() {
                               </div>
                             </div>
 
+                            {/* Variation Selector + Add Variation + Add Another */}
+                            {renderWholesaleCardVariationBlock(
+                              line,
+                              lineKey,
+                              handleSelectEditVariation,
+                              handleAddAnotherEditLine
+                            )}
+
                             {/* Bottom Controls: Mfg Toggle + Quantity Stepper */}
                             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                               {/* Manufacturing Toggle */}
                               <button
                                 type="button"
-                                onClick={() => handleToggleEditMfg(line.itemId)}
+                                onClick={() => handleToggleEditMfg(lineKey)}
                                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer shrink-0 ${
                                   isMfg
                                     ? 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100 shadow-2xs'
@@ -3448,7 +3897,7 @@ export default function WholesalerOrdersClient() {
                                 <div className="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden shadow-2xs">
                                   <button
                                     type="button"
-                                    onClick={() => handleEditQuantityChange(line.itemId, (line.quantity || 0) - (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
+                                    onClick={() => handleEditQuantityChange(lineKey, (line.quantity || 0) - (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
                                     className="w-6 h-6 flex items-center justify-center text-slate-500 hover:bg-slate-100 active:bg-slate-200 transition-colors cursor-pointer"
                                     title="Decrease"
                                   >
@@ -3459,13 +3908,13 @@ export default function WholesalerOrdersClient() {
                                     min="0"
                                     step="any"
                                     value={line.quantity === 0 ? '' : line.quantity}
-                                    onChange={(e) => handleEditQuantityChange(line.itemId, parseFloat(e.target.value) || 0)}
+                                    onChange={(e) => handleEditQuantityChange(lineKey, parseFloat(e.target.value) || 0)}
                                     placeholder="0"
                                     className="w-12 h-6 text-center text-xs font-bold text-slate-900 bg-transparent border-x border-slate-200 focus:outline-none"
                                   />
                                   <button
                                     type="button"
-                                    onClick={() => handleEditQuantityChange(line.itemId, (line.quantity || 0) + (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
+                                    onClick={() => handleEditQuantityChange(lineKey, (line.quantity || 0) + (line.unit?.toUpperCase() === 'KG' ? 0.5 : 1))}
                                     className="w-6 h-6 flex items-center justify-center text-[#02626D] hover:bg-teal-50 active:bg-teal-100 transition-colors cursor-pointer"
                                     title="Increase"
                                   >
@@ -3629,13 +4078,22 @@ export default function WholesalerOrdersClient() {
                       </div>
                     ) : (
                       <div className="max-h-[320px] overflow-y-auto space-y-2 pr-0.5 no-scrollbar divide-y divide-slate-100">
-                        {editSelectedLines.map((item) => (
-                          <div key={item.itemId} className="pt-2 first:pt-0 space-y-1">
+                        {editSelectedLines.map((item, idx) => {
+                          const lineKey = getLineKey(item, idx);
+                          return (
+                          <div key={lineKey} className="pt-2 first:pt-0 space-y-1">
                             <div className="flex items-start justify-between gap-1.5">
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-bold text-slate-900 truncate" title={item.name}>
-                                  {item.name}
-                                </p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="text-xs font-bold text-slate-900 truncate" title={item.name}>
+                                    {item.name}
+                                  </p>
+                                  {item.variationLabel && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                      {item.variationLabel}
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-[10px] text-slate-500">
                                   ₹{item.assignedPrice} / {item.unit}
                                 </p>
@@ -3643,7 +4101,7 @@ export default function WholesalerOrdersClient() {
 
                               <button
                                 type="button"
-                                onClick={() => handleEditQuantityChange(item.itemId, 0)}
+                                onClick={() => handleRemoveEditLine(lineKey)}
                                 className="text-slate-400 hover:text-red-500 p-0.5 rounded transition-colors cursor-pointer shrink-0"
                                 title="Remove item"
                               >
@@ -3671,7 +4129,8 @@ export default function WholesalerOrdersClient() {
                               </span>
                             </div>
                           </div>
-                        ))}
+                        );
+                        })}
                       </div>
                     )}
                   </div>

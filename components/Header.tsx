@@ -49,6 +49,7 @@ import {
   TrendingUp,
   BarChart3,
   PieChart,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function Header() {
@@ -627,8 +628,19 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Right: Actions (Calculator, Thermal Printer, User Pill) */}
+        {/* Right: Actions (Reload, Calculator, Thermal Printer, User Pill) */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Quick Page Reload Icon Button */}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="flex items-center justify-center p-1.5 rounded-lg bg-[#024f58] hover:bg-[#035b65] text-teal-100 hover:text-white border border-[#01464e] cursor-pointer transition-all active:scale-95"
+            title="Reload Page"
+            aria-label="Reload Page"
+          >
+            <RefreshCw size={14} />
+          </button>
+
           {/* Quick Calculator Button */}
           <button
             type="button"

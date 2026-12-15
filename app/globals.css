@@ -153,6 +153,24 @@ a[role="button"]:not(.allow-any-height):not(.h-auto):not([class*="h-full"]):not(
   scrollbar-width: none;
 }
 
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 2px;
+}
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(2, 98, 109, 0.6);
+}
+.sidebar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+}
+
 /* Shopify Polaris Badges & Elements */
 .polaris-badge-success {
   background-color: #e3f5e1;
@@ -181,6 +199,12 @@ a[role="button"]:not(.allow-any-height):not(.h-auto):not([class*="h-full"]):not(
   min-height: 100vh;
   background-color: #f6f6f7;
   transition: all 0.15s ease-in-out;
+}
+
+@media (min-width: 1024px) {
+  body.sidebar-collapsed .shopify-main-layout {
+    padding-left: 92px !important;
+  }
 }
 
 @media (max-width: 1023px) {

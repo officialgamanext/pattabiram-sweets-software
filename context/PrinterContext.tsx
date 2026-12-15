@@ -52,6 +52,47 @@ const BLE_SERVICES = [
   '00001801-0000-1000-8000-00805f9b34fb',
 ];
 
+const SAVED_PRINTER_KEY = 'pattabiram_printer_saved_device';
+
+interface SavedPrinterProfile {
+  type: 'USB' | 'Bluetooth';
+  usbSubtype?: UsbSubtype;
+  vendorId?: number;
+  productId?: number;
+  serialNumber?: string;
+  productName?: string;
+  bluetoothId?: string;
+  bluetoothName?: string;
+}
+
+function readSavedPrinter(): SavedPrinterProfile | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(SAVED_PRINTER_KEY);
+    return raw ? (JSON.parse(raw) as SavedPrinterProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedPrinter(profile: SavedPrinterProfile): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(SAVED_PRINTER_KEY, JSON.stringify(profile));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearSavedPrinter(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(SAVED_PRINTER_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { settings: liveBusinessSettings } = useBusinessSettings();
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -71,6 +112,7 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const usbInterfaceRef = useRef<number | null>(null);
   const usbEndpointRef = useRef<number | null>(null);
   const printQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const autoReconnectRanRef = useRef<boolean>(false);
 
   // Load saved preferences on mount
   useEffect(() => {
@@ -106,58 +148,221 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const clearError = () => setLastError(null);
 
-  // Disconnect active printer
+  // Release hardware handles without clearing the saved auto-reconnect profile
+  const releaseHardwareHandles = useCallback(async () => {
+    if (serialPortRef.current) {
+      try {
+        await printQueueRef.current.catch(() => {});
+        if (serialPortRef.current.writable && !serialPortRef.current.writable.locked) {
+          await serialPortRef.current.close();
+        }
+      } catch {
+        // ignore
+      }
+      serialPortRef.current = null;
+    }
+
+    if (bleDeviceRef.current && bleDeviceRef.current.gatt && bleDeviceRef.current.gatt.connected) {
+      try {
+        bleDeviceRef.current.gatt.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    bleDeviceRef.current = null;
+    bleCharacteristicRef.current = null;
+
+    if (usbDeviceRef.current) {
+      try {
+        if (usbInterfaceRef.current !== null) {
+          try {
+            await usbDeviceRef.current.releaseInterface(usbInterfaceRef.current);
+          } catch {
+            // ignore
+          }
+        }
+        await usbDeviceRef.current.close();
+      } catch {
+        // ignore
+      }
+      usbDeviceRef.current = null;
+      usbInterfaceRef.current = null;
+      usbEndpointRef.current = null;
+    }
+
+    setIsConnected(false);
+    setPrinterType('None');
+    setUsbSubtype('None');
+    setPrinterName('');
+    setStatusMessage('Disconnected');
+  }, []);
+
+  // Disconnect active printer (manual action clears saved auto-reconnect target)
   const disconnectPrinter = useCallback(async () => {
     try {
-      if (serialPortRef.current) {
-        try {
-          await printQueueRef.current.catch(() => {});
-          if (serialPortRef.current.writable && !serialPortRef.current.writable.locked) {
-            await serialPortRef.current.close();
-          }
-        } catch {
-          // ignore
-        }
-        serialPortRef.current = null;
-      }
-
-      if (bleDeviceRef.current && bleDeviceRef.current.gatt && bleDeviceRef.current.gatt.connected) {
-        try {
-          bleDeviceRef.current.gatt.disconnect();
-        } catch {
-          // ignore
-        }
-        bleDeviceRef.current = null;
-        bleCharacteristicRef.current = null;
-      }
-
-      if (usbDeviceRef.current) {
-        try {
-          if (usbInterfaceRef.current !== null) {
-            try {
-              await usbDeviceRef.current.releaseInterface(usbInterfaceRef.current);
-            } catch {
-              // ignore
-            }
-          }
-          await usbDeviceRef.current.close();
-        } catch {
-          // ignore
-        }
-        usbDeviceRef.current = null;
-        usbInterfaceRef.current = null;
-        usbEndpointRef.current = null;
-      }
-
-      setIsConnected(false);
-      setPrinterType('None');
-      setUsbSubtype('None');
-      setPrinterName('');
-      setStatusMessage('Disconnected');
+      clearSavedPrinter();
+      await releaseHardwareHandles();
     } catch (e: any) {
       console.error('Error disconnecting printer:', e);
     }
-  }, []);
+  }, [releaseHardwareHandles]);
+
+  // Shared setup for a granted WebUSB device (used by manual connect and silent auto-reconnect)
+  const attachWebUsbDevice = useCallback(async (device: any, showToast: boolean): Promise<boolean> => {
+    await releaseHardwareHandles();
+
+    if (!device.opened) {
+      await device.open();
+    }
+    if (!device.configuration) {
+      await device.selectConfiguration(1);
+    }
+
+    let targetInterfaceNumber: number | null = null;
+    let targetEndpointNumber: number | null = null;
+
+    if (device.configuration && device.configuration.interfaces) {
+      for (const iface of device.configuration.interfaces) {
+        for (const alt of iface.alternates) {
+          const outEp = alt.endpoints.find((ep: any) => ep.direction === 'out');
+          if (outEp) {
+            targetInterfaceNumber = iface.interfaceNumber;
+            targetEndpointNumber = outEp.endpointNumber;
+            break;
+          }
+        }
+        if (targetEndpointNumber !== null) break;
+      }
+    }
+
+    const ifaceToClaim = targetInterfaceNumber !== null ? targetInterfaceNumber : 0;
+    const epToUse = targetEndpointNumber !== null ? targetEndpointNumber : 1;
+
+    try {
+      await device.claimInterface(ifaceToClaim);
+    } catch (claimErr: any) {
+      console.warn('Interface claim notice:', claimErr);
+    }
+
+    usbDeviceRef.current = device;
+    usbInterfaceRef.current = ifaceToClaim;
+    usbEndpointRef.current = epToUse;
+
+    const devName = device.productName || device.manufacturerName || 'USB Thermal Receipt Printer';
+    setIsConnected(true);
+    setPrinterType('USB');
+    setUsbSubtype('WebUSB');
+    setPrinterName(devName);
+    setStatusMessage(`Connected via WebUSB: ${devName}`);
+
+    writeSavedPrinter({
+      type: 'USB',
+      usbSubtype: 'WebUSB',
+      vendorId: device.vendorId,
+      productId: device.productId,
+      serialNumber: device.serialNumber || undefined,
+      productName: devName,
+    });
+
+    if (showToast) {
+      toast.success('Printer Connected', `Connected to ${devName}`);
+    }
+    return true;
+  }, [releaseHardwareHandles]);
+
+  // Shared setup for a granted Web Serial port
+  const attachSerialPort = useCallback(async (port: any, showToast: boolean): Promise<boolean> => {
+    await releaseHardwareHandles();
+
+    if (!port.readable && !port.writable) {
+      await port.open({ baudRate: 9600 });
+    }
+
+    serialPortRef.current = port;
+    setIsConnected(true);
+    setPrinterType('USB');
+    setUsbSubtype('Serial');
+
+    const info = port.getInfo ? port.getInfo() : {};
+    const devTitle = info.usbVendorId
+      ? `USB Serial Printer (VID:${info.usbVendorId.toString(16).toUpperCase()})`
+      : 'USB Serial Thermal Printer';
+
+    setPrinterName(devTitle);
+    setStatusMessage(`Connected via Serial: ${devTitle}`);
+
+    writeSavedPrinter({
+      type: 'USB',
+      usbSubtype: 'Serial',
+      vendorId: info.usbVendorId,
+      productId: info.usbProductId,
+      productName: devTitle,
+    });
+
+    if (showToast) {
+      toast.success('Serial Printer Connected', `Connected to ${devTitle}`);
+    }
+    return true;
+  }, [releaseHardwareHandles]);
+
+  // Shared setup for a granted Web Bluetooth device
+  const attachBluetoothDevice = useCallback(async (device: any, showToast: boolean): Promise<boolean> => {
+    await releaseHardwareHandles();
+
+    setStatusMessage(`Pairing with ${device.name || 'Bluetooth Device'}...`);
+    const server = await device.gatt.connect();
+
+    device.addEventListener('gattserverdisconnected', () => {
+      if (bleDeviceRef.current === device) {
+        bleDeviceRef.current = null;
+        bleCharacteristicRef.current = null;
+        setIsConnected(false);
+        setPrinterType('None');
+        setUsbSubtype('None');
+        setPrinterName('');
+        setStatusMessage('Bluetooth printer disconnected');
+      }
+    });
+
+    let writeChar: any = null;
+    const services = await server.getPrimaryServices();
+
+    for (const service of services) {
+      try {
+        const characteristics = await service.getCharacteristics();
+        for (const char of characteristics) {
+          if (char.properties.write || char.properties.writeWithoutResponse) {
+            writeChar = char;
+            break;
+          }
+        }
+        if (writeChar) break;
+      } catch {
+        // continue checking other services
+      }
+    }
+
+    bleDeviceRef.current = device;
+    bleCharacteristicRef.current = writeChar;
+
+    const devName = device.name || 'Bluetooth Thermal Printer';
+    setIsConnected(true);
+    setPrinterType('Bluetooth');
+    setUsbSubtype('None');
+    setPrinterName(devName);
+    setStatusMessage(`Connected to ${devName}`);
+
+    writeSavedPrinter({
+      type: 'Bluetooth',
+      bluetoothId: device.id,
+      bluetoothName: devName,
+    });
+
+    if (showToast) {
+      toast.success('Bluetooth Connected', `Connected to ${devName}`);
+    }
+    return true;
+  }, [releaseHardwareHandles]);
 
   // 1. Primary USB Connection: Web USB Direct
   const connectWebUsbPrinter = useCallback(async (): Promise<boolean> => {
@@ -182,54 +387,7 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ],
       });
 
-      await device.open();
-      if (!device.configuration) {
-        await device.selectConfiguration(1);
-      }
-
-      // Discover bulk OUT endpoint dynamically
-      let targetInterfaceNumber: number | null = null;
-      let targetEndpointNumber: number | null = null;
-
-      if (device.configuration && device.configuration.interfaces) {
-        for (const iface of device.configuration.interfaces) {
-          for (const alt of iface.alternates) {
-            const outEp = alt.endpoints.find((ep: any) => ep.direction === 'out');
-            if (outEp) {
-              targetInterfaceNumber = iface.interfaceNumber;
-              targetEndpointNumber = outEp.endpointNumber;
-              break;
-            }
-          }
-          if (targetEndpointNumber !== null) break;
-        }
-      }
-
-      const ifaceToClaim = targetInterfaceNumber !== null ? targetInterfaceNumber : 0;
-      const epToUse = targetEndpointNumber !== null ? targetEndpointNumber : 1;
-
-      try {
-        await device.claimInterface(ifaceToClaim);
-      } catch (claimErr: any) {
-        console.warn('Interface claim notice:', claimErr);
-      }
-
-      // Clean existing handles
-      await disconnectPrinter();
-
-      usbDeviceRef.current = device;
-      usbInterfaceRef.current = ifaceToClaim;
-      usbEndpointRef.current = epToUse;
-
-      setIsConnected(true);
-      setPrinterType('USB');
-      setUsbSubtype('WebUSB');
-
-      const devName = device.productName || device.manufacturerName || 'USB Thermal Receipt Printer';
-      setPrinterName(devName);
-      setStatusMessage(`Connected via WebUSB: ${devName}`);
-      toast.success('Printer Connected', `Connected to ${devName}`);
-      return true;
+      return await attachWebUsbDevice(device, true);
     } catch (err: any) {
       if (err.name === 'NotFoundError' || err.message?.includes('No device selected') || err.message?.includes('cancelled')) {
         setStatusMessage('USB pairing cancelled.');
@@ -245,7 +403,7 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toast.error('USB Pairing Failed', msg);
       return false;
     }
-  }, [disconnectPrinter]);
+  }, [attachWebUsbDevice]);
 
   // 2. Secondary USB Connection: Web Serial (COM port)
   const connectUsbSerialPrinter = useCallback(async (): Promise<boolean> => {
@@ -263,25 +421,7 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       const serial = (navigator as any).serial;
       const port = await serial.requestPort();
-      await port.open({ baudRate: 9600 });
-
-      // Clean existing
-      await disconnectPrinter();
-
-      serialPortRef.current = port;
-      setIsConnected(true);
-      setPrinterType('USB');
-      setUsbSubtype('Serial');
-
-      const info = port.getInfo ? port.getInfo() : {};
-      const devTitle = info.usbVendorId
-        ? `USB Serial Printer (VID:${info.usbVendorId.toString(16).toUpperCase()})`
-        : 'USB Serial Thermal Printer';
-
-      setPrinterName(devTitle);
-      setStatusMessage(`Connected via Serial: ${devTitle}`);
-      toast.success('Serial Printer Connected', `Connected to ${devTitle}`);
-      return true;
+      return await attachSerialPort(port, true);
     } catch (err: any) {
       if (err.name === 'NotFoundError' || err.message?.includes('No port selected') || err.message?.includes('cancelled')) {
         setStatusMessage('Serial port selection cancelled.');
@@ -294,7 +434,7 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toast.error('Serial Open Failed', msg);
       return false;
     }
-  }, [disconnectPrinter]);
+  }, [attachSerialPort]);
 
   // Default USB button action: tries WebUSB first (standard for direct USB thermal printers)
   const connectUsbPrinter = useCallback(async (): Promise<boolean> => {
@@ -327,52 +467,7 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
         optionalServices: BLE_SERVICES,
       });
 
-      setStatusMessage(`Pairing with ${device.name || 'Bluetooth Device'}...`);
-      
-      const server = await device.gatt.connect();
-
-      // Listen for disconnect
-      device.addEventListener('gattserverdisconnected', () => {
-        setIsConnected(false);
-        setPrinterType('None');
-        setUsbSubtype('None');
-        setPrinterName('');
-        setStatusMessage('Bluetooth printer disconnected');
-      });
-
-      // Discover services and find writable characteristic
-      let writeChar: any = null;
-      const services = await server.getPrimaryServices();
-
-      for (const service of services) {
-        try {
-          const characteristics = await service.getCharacteristics();
-          for (const char of characteristics) {
-            if (char.properties.write || char.properties.writeWithoutResponse) {
-              writeChar = char;
-              break;
-            }
-          }
-          if (writeChar) break;
-        } catch {
-          // continue checking other services
-        }
-      }
-
-      // Clean existing
-      await disconnectPrinter();
-
-      bleDeviceRef.current = device;
-      bleCharacteristicRef.current = writeChar;
-
-      setIsConnected(true);
-      setPrinterType('Bluetooth');
-      setUsbSubtype('None');
-      const devName = device.name || 'Bluetooth Thermal Printer';
-      setPrinterName(devName);
-      setStatusMessage(`Connected to ${devName}`);
-      toast.success('Bluetooth Connected', `Connected to ${devName}`);
-      return true;
+      return await attachBluetoothDevice(device, true);
     } catch (err: any) {
       if (err.name === 'NotFoundError' || err.message?.includes('User cancelled')) {
         setStatusMessage('Bluetooth pairing cancelled.');
@@ -384,7 +479,101 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setStatusMessage(`Bluetooth error: ${msg}`);
       return false;
     }
-  }, [disconnectPrinter]);
+  }, [attachBluetoothDevice]);
+
+  // Auto-reconnect previously connected printer on page reload + handle USB hot-unplug
+  useEffect(() => {
+    if (autoReconnectRanRef.current || typeof navigator === 'undefined') return;
+    autoReconnectRanRef.current = true;
+
+    const saved = readSavedPrinter();
+    if (!saved) return;
+
+    const tryAutoReconnect = async () => {
+      try {
+        if (saved.type === 'USB' && saved.usbSubtype === 'WebUSB' && 'usb' in navigator) {
+          const usb = (navigator as any).usb;
+          const devices: any[] = await usb.getDevices();
+          const match =
+            devices.find((d) => {
+              if (saved.serialNumber && d.serialNumber) {
+                return d.serialNumber === saved.serialNumber && d.vendorId === saved.vendorId && d.productId === saved.productId;
+              }
+              return d.vendorId === saved.vendorId && d.productId === saved.productId;
+            }) || (devices.length === 1 ? devices[0] : null);
+
+          if (match) {
+            await attachWebUsbDevice(match, false);
+          }
+        } else if (saved.type === 'USB' && saved.usbSubtype === 'Serial' && 'serial' in navigator) {
+          const serial = (navigator as any).serial;
+          const ports: any[] = await serial.getPorts();
+          const match =
+            ports.find((p) => {
+              const info = p.getInfo ? p.getInfo() : {};
+              return saved.vendorId && info.usbVendorId === saved.vendorId && info.usbProductId === saved.productId;
+            }) || (ports.length === 1 ? ports[0] : null);
+
+          if (match) {
+            await attachSerialPort(match, false);
+          }
+        } else if (saved.type === 'Bluetooth' && (navigator as any).bluetooth?.getDevices) {
+          const bt = (navigator as any).bluetooth;
+          const devices: any[] = await bt.getDevices();
+          const match =
+            devices.find(
+              (d) =>
+                (saved.bluetoothId && d.id === saved.bluetoothId) ||
+                (saved.bluetoothName && d.name === saved.bluetoothName)
+            ) || (devices.length === 1 ? devices[0] : null);
+
+          if (match) {
+            await attachBluetoothDevice(match, false);
+          }
+        }
+      } catch (err) {
+        // Silent auto-reconnect failure (device unplugged or permission unavailable) should not error-popup on reload
+        console.warn('Printer auto-reconnect skipped:', err);
+      }
+    };
+
+    tryAutoReconnect();
+
+    if ('usb' in navigator && typeof (navigator as any).usb.addEventListener === 'function') {
+      const usb = (navigator as any).usb;
+      const onUsbDisconnect = (e: any) => {
+        if (usbDeviceRef.current && e?.device === usbDeviceRef.current) {
+          usbDeviceRef.current = null;
+          usbInterfaceRef.current = null;
+          usbEndpointRef.current = null;
+          setIsConnected(false);
+          setPrinterType('None');
+          setUsbSubtype('None');
+          setPrinterName('');
+          setStatusMessage('USB printer unplugged');
+        }
+      };
+      const onUsbConnect = (e: any) => {
+        const currentSaved = readSavedPrinter();
+        if (
+          !usbDeviceRef.current &&
+          currentSaved?.type === 'USB' &&
+          currentSaved.usbSubtype === 'WebUSB' &&
+          e?.device &&
+          e.device.vendorId === currentSaved.vendorId &&
+          e.device.productId === currentSaved.productId
+        ) {
+          attachWebUsbDevice(e.device, false).catch(() => {});
+        }
+      };
+      usb.addEventListener('disconnect', onUsbDisconnect);
+      usb.addEventListener('connect', onUsbConnect);
+      return () => {
+        usb.removeEventListener('disconnect', onUsbDisconnect);
+        usb.removeEventListener('connect', onUsbConnect);
+      };
+    }
+  }, [attachWebUsbDevice, attachSerialPort, attachBluetoothDevice]);
 
   // Stream raw bytes / ESC/POS commands to active hardware device
   const printRaw = useCallback((data: Uint8Array | string): Promise<boolean> => {

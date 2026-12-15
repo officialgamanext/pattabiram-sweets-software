@@ -53,6 +53,7 @@ import { useAllowedTuesdays } from '@/lib/tuesdayOverrides';
 import Pagination from '@/components/Pagination';
 import { compressImageTo60KB, uploadToImageKit } from '@/lib/imageCompressor';
 import { usePrinter } from '@/context/PrinterContext';
+import { useBusinessSettings, formatStoreAddress, formatStorePhone } from '@/lib/businessSettings';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from '@/context/ToastContext';
 import { OrderActionOtpModal } from '@/components/OrderActionOtpModal';
@@ -448,6 +449,7 @@ export default function OrdersClient() {
   const [slotCategories, setSlotCategories] = useState<SlotCategory[]>([]);
   const { user, employeeProfile } = useAuth();
   const { isConnected: isPrinterConnected, printerType, printReceipt } = usePrinter();
+  const { settings: businessSettings } = useBusinessSettings();
 
   // Admin security check: SuperAdmin or Management/Admin department
   const isAdmin = Boolean(
@@ -502,7 +504,11 @@ export default function OrdersClient() {
       const pckNote = (it.packingDescription || it.pckDesc || '').trim();
       return {
         name: it.itemName || it.name || it.item || 'Item',
-        variationLabel: it.variationLabel || '',
+        variationLabel:
+          it.variationLabel ||
+          (Array.isArray(it.selectedVariations)
+            ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+            : ''),
         qty: qty,
         unit: it.unit || 'kg',
         price: price,
@@ -517,6 +523,14 @@ export default function OrdersClient() {
 
     if (isPrinterConnected && (printerType === 'USB' || printerType === 'Bluetooth')) {
       await printReceipt({
+        storeName: businessSettings.businessName,
+        storeTagline: businessSettings.tagline,
+        storeAddress: formatStoreAddress(businessSettings),
+        storePhone: formatStorePhone(businessSettings),
+        storeEmail: businessSettings.email,
+        storeGst: businessSettings.gstNumber,
+        storeFssai: businessSettings.fssaiNumber,
+        storeWebsite: businessSettings.website,
         billNo: order.code || (order as any).orderId || order.id,
         customerName: order.customerName,
         customerPhone: order.customerMobile,
@@ -570,7 +584,7 @@ export default function OrdersClient() {
             }
           : (order.customisationDetails as any),
         remarks: (order as any).remarks || (order as any).notes || undefined,
-        footerNote: 'Thank you for choosing Pattabiram Sweets! Visit again!',
+        footerNote: businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!',
       });
     } else {
       toast.warning('Printer Not Connected', `Please connect USB/Bluetooth printer in the top Header to print ${order.code || 'Order'}.`);
@@ -2296,11 +2310,11 @@ export default function OrdersClient() {
                     {filteredUniqueItemsForDropdown.length === 0 ? (
                       <div className="p-3 text-center text-xs text-slate-400">No items match &quot;{itemFilterSearchQuery}&quot;</div>
                     ) : (
-                      filteredUniqueItemsForDropdown.map((it) => {
+                      filteredUniqueItemsForDropdown.map((it, idx) => {
                         const isSelected = selectedItemFilter.toLowerCase() === it.name.toLowerCase();
                         return (
                           <button
-                            key={it.id}
+                            key={`${it.id}__${it.name.toLowerCase()}__${idx}`}
                             type="button"
                             onClick={() => {
                               setSelectedItemFilter(it.name);

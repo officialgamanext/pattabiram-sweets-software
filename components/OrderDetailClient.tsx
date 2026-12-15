@@ -390,7 +390,11 @@ export default function OrderDetailClient({ orderId }: Props) {
       const pckNote = (it.packingDescription || it.pckDesc || '').trim();
       return {
         name: it.itemName || it.name || it.item || 'Item',
-        variationLabel: it.variationLabel || '',
+        variationLabel:
+          it.variationLabel ||
+          (Array.isArray(it.selectedVariations)
+            ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+            : ''),
         qty: qty,
         unit: it.unit || 'kg',
         price: price,
@@ -405,6 +409,14 @@ export default function OrderDetailClient({ orderId }: Props) {
 
     if (isPrinterConnected && (printerType === 'USB' || printerType === 'Bluetooth')) {
       await printReceipt({
+        storeName: businessSettings.businessName,
+        storeTagline: businessSettings.tagline,
+        storeAddress: formatStoreAddress(businessSettings),
+        storePhone: formatStorePhone(businessSettings),
+        storeEmail: businessSettings.email,
+        storeGst: businessSettings.gstNumber,
+        storeFssai: businessSettings.fssaiNumber,
+        storeWebsite: businessSettings.website,
         billNo: order.code || (order as any).orderId || order.id,
         customerName: order.customerName,
         customerPhone: order.customerMobile,
@@ -458,7 +470,7 @@ export default function OrderDetailClient({ orderId }: Props) {
             }
           : (order.customisationDetails as any),
         remarks: (order as any).remarks || (order as any).notes || undefined,
-        footerNote: 'Thank you for choosing Pattabiram Sweets! Visit again!',
+        footerNote: businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!',
       });
     } else {
       window.print();
@@ -2547,14 +2559,22 @@ export default function OrderDetailClient({ orderId }: Props) {
                 const qty = parseFloat(String(it.quantity || it.qty || 1)) || 1;
                 const price = parseFloat(String(it.unitPrice || it.price || 0)) || 0;
                 const lineTotal = parseFloat(String(it.lineTotal || it.amount || 0)) || (qty * price);
+                const varLabel =
+                  it.variationLabel ||
+                  (Array.isArray(it.selectedVariations)
+                    ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                    : '');
                 return (
                   <div key={idx}>
-                    <div className="flex justify-between font-bold">
-                      <span className="truncate">{it.itemName || it.name || 'Item'}</span>
-                      <span>₹{lineTotal.toFixed(2)}</span>
+                    <div className="flex justify-between font-bold gap-2">
+                      <span>
+                        {it.itemName || it.name || 'Item'}
+                        {varLabel ? <span className="font-normal"> ({varLabel})</span> : null}
+                      </span>
+                      <span className="shrink-0">₹{lineTotal.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-[9px]">
-                      <span>{qty} {it.unit || 'kg'} x ₹{price.toFixed(2)}</span>
+                      <span>{qty} {it.unit || 'kg'} x ₹{price.toFixed(2).replace(/\.00$/, '')}</span>
                     </div>
                   </div>
                 );

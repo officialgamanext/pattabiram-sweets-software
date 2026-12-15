@@ -495,15 +495,31 @@ export function generateReceiptEscPos(
   }
 
   // 2. SELECTED ITEMS
+  const formatItemPrice = (val: number): string => val.toFixed(2).replace(/\.00$/, '');
+  const getEscPosVariationLabel = (item: ReceiptItem): string => {
+    if (item.variationLabel) return cleanAscii(item.variationLabel);
+    const sv = (item as any).selectedVariations;
+    if (Array.isArray(sv) && sv.length > 0) {
+      return cleanAscii(
+        sv
+          .filter((x: any) => x?.variationName && x?.value)
+          .map((x: any) => `${x.variationName}: ${x.value}`)
+          .join(', ')
+      );
+    }
+    return '';
+  };
+
   if (is2Inch) {
     // 2-inch Table Header: 2-line layout
     builder.bold(true).row2('ITEM / QTY & RATE', 'TOTAL').bold(false).drawLine('-');
 
     data.items.forEach((item) => {
-      const cleanName = cleanAscii(item.name);
+      const varLabel = getEscPosVariationLabel(item);
+      const cleanName = cleanAscii(item.name) + (varLabel ? ` (${varLabel})` : '');
       builder.textLineWrapped(cleanName);
       const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
-      const priceStr = item.price > 0 ? ` @ Rs.${item.price.toFixed(2)}` : '';
+      const priceStr = item.price > 0 ? ` @ Rs.${formatItemPrice(item.price)}` : '';
       const qtyLine = `  ${item.qty}${unitStr}${priceStr}`;
       const totalStr = `Rs.${item.total.toFixed(2)}`;
       builder.row2(qtyLine, totalStr);
@@ -518,10 +534,11 @@ export function generateReceiptEscPos(
     builder.textLine(`${hName}${hQty}${hRate}${hTotal}`).bold(false).drawLine('-');
 
     data.items.forEach((item) => {
-      const cleanName = cleanAscii(item.name);
+      const varLabel = getEscPosVariationLabel(item);
+      const cleanName = cleanAscii(item.name) + (varLabel ? ` (${varLabel})` : '');
       const unitStr = item.unit ? ` ${cleanAscii(item.unit)}` : '';
       const qtyText = `${item.qty}${unitStr}`;
-      const rateText = item.price > 0 ? item.price.toFixed(2) : '—';
+      const rateText = item.price > 0 ? formatItemPrice(item.price) : '—';
       const totalText = item.total.toFixed(2);
 
       const colQ = qtyText.padStart(8).substring(0, 8);
@@ -529,7 +546,7 @@ export function generateReceiptEscPos(
       const colT = totalText.padStart(10).substring(0, 10);
 
       if (cleanName.length > 22) {
-        builder.textLine(cleanName);
+        builder.textLineWrapped(cleanName);
         const padSpace = ' '.repeat(22);
         builder.textLine(`${padSpace}${colQ}${colR}${colT}`);
       } else {

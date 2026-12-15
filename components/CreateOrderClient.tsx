@@ -2759,7 +2759,11 @@ export default function CreateOrderClient() {
       const pckNote = (it.packingDescription || it.pckDesc || '').trim();
       return {
         name: it.itemName || it.name || it.item || 'Item',
-        variationLabel: it.variationLabel || '',
+        variationLabel:
+          it.variationLabel ||
+          (Array.isArray(it.selectedVariations)
+            ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+            : ''),
         qty: qty,
         unit: it.unit || 'kg',
         price: price,
@@ -2775,6 +2779,14 @@ export default function CreateOrderClient() {
     if (isPrinterConnected && (printerType === 'USB' || printerType === 'Bluetooth')) {
       try {
         await printReceipt({
+          storeName: businessSettings.businessName,
+          storeTagline: businessSettings.tagline,
+          storeAddress: formatStoreAddress(businessSettings),
+          storePhone: formatStorePhone(businessSettings),
+          storeEmail: businessSettings.email,
+          storeGst: businessSettings.gstNumber,
+          storeFssai: businessSettings.fssaiNumber,
+          storeWebsite: businessSettings.website,
           billNo: orderToPrint.code || orderToPrint.id,
           customerName: orderToPrint.customerName,
           customerPhone: orderToPrint.customerMobile,
@@ -6329,16 +6341,22 @@ export default function CreateOrderClient() {
                     const qty = parseFloat(item.quantity || item.qty || 1) || 1;
                     const price = parseFloat(item.unitPrice || item.price || 0) || 0;
                     const lineTotal = parseFloat(item.lineTotal || item.amount || 0) || (qty * price);
+                    const varLabel =
+                      item.variationLabel ||
+                      (Array.isArray(item.selectedVariations)
+                        ? item.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                        : '');
                     return (
                       <div key={idx} className="py-1">
-                        <div className="flex justify-between">
-                          <span className="font-semibold text-slate-900 truncate">
+                        <div className="flex justify-between gap-2">
+                          <span className="font-semibold text-slate-900">
                             {item.itemName || item.name}
+                            {varLabel ? <span className="text-slate-600 font-normal"> ({varLabel})</span> : null}
                           </span>
-                          <span className="font-bold">₹{lineTotal.toFixed(2)}</span>
+                          <span className="font-bold shrink-0">₹{lineTotal.toFixed(2)}</span>
                         </div>
                         <div className="text-[9px] text-slate-500">
-                          {qty} {item.unit || 'kg'} x ₹{price.toFixed(2)}
+                          {qty} {item.unit || 'kg'} x ₹{price.toFixed(2).replace(/\.00$/, '')}
                         </div>
                       </div>
                     );

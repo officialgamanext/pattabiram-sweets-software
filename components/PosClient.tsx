@@ -694,8 +694,13 @@ export default function PosClient() {
         splitUpi: selectedPayment === 'Split' ? parseFloat(posSplitUPI) || 0 : undefined,
         receivedAmount: settledBill.total,
         orderType: 'Walk-in POS',
-        items: settledBill.items.map((it) => ({
+        items: settledBill.items.map((it: any) => ({
           name: it.name,
+          variationLabel:
+            it.variationLabel ||
+            (Array.isArray(it.selectedVariations)
+              ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+              : ''),
           qty: it.quantity,
           unit: it.unit,
           price: it.price,
@@ -746,8 +751,13 @@ export default function PosClient() {
         paymentStatus: 'Paid',
         receivedAmount: lastSettledBill.total,
         orderType: 'Walk-in POS',
-        items: lastSettledBill.items.map((it) => ({
+        items: lastSettledBill.items.map((it: any) => ({
           name: it.name,
+          variationLabel:
+            it.variationLabel ||
+            (Array.isArray(it.selectedVariations)
+              ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+              : ''),
           qty: it.quantity,
           unit: it.unit,
           price: it.price,
@@ -1820,17 +1830,27 @@ export default function PosClient() {
                   <span className="w-1/4 text-center">Qty</span>
                   <span className="w-1/4 text-right">Total</span>
                 </div>
-                {lastSettledBill.items.map((item) => (
-                  <div key={item.id} className="py-1">
-                    <div className="flex justify-between">
-                      <span className="font-semibold text-slate-900">{item.name}</span>
-                      <span className="font-bold">₹{item.totalAmount}</span>
+                {lastSettledBill.items.map((item: any) => {
+                  const varLabel =
+                    item.variationLabel ||
+                    (Array.isArray(item.selectedVariations)
+                      ? item.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                      : '');
+                  return (
+                    <div key={item.id} className="py-1">
+                      <div className="flex justify-between gap-2">
+                        <span className="font-semibold text-slate-900">
+                          {item.name}
+                          {varLabel ? <span className="text-slate-600 font-normal"> ({varLabel})</span> : null}
+                        </span>
+                        <span className="font-bold shrink-0">₹{item.totalAmount}</span>
+                      </div>
+                      <div className="text-[9px] text-slate-500">
+                        {item.quantity} {item.unit} x ₹{Number(item.price || 0).toFixed(2).replace(/\.00$/, '')}
+                      </div>
                     </div>
-                    <div className="text-[9px] text-slate-500">
-                      {item.quantity} {item.unit} x ₹{item.price}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* 3. Sub Total, Discount, Grand Total, Received Amount, Payment Status */}

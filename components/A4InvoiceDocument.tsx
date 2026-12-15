@@ -296,7 +296,11 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
 
     return {
       name: it.itemName || it.name || it.productName || 'Item',
-      variationLabel: it.variationLabel || '',
+      variationLabel:
+        it.variationLabel ||
+        (Array.isArray(it.selectedVariations)
+          ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+          : ''),
       code: it.itemCode || it.code || it.sku || '',
       category: it.category || '',
       qty,
@@ -712,7 +716,9 @@ const A4InvoiceDocument = forwardRef<HTMLDivElement, A4InvoiceDocumentProps>(fun
                     <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-900">{it.qty}</td>
                     <td className="py-2.5 px-2 text-center text-slate-600 uppercase text-[10px]">{it.unit}</td>
                     <td className="py-2.5 px-2 text-right font-mono text-slate-700">
-                      {it.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {Number.isInteger(it.price)
+                        ? it.price.toLocaleString('en-IN')
+                        : it.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="py-2.5 pl-2 text-right font-mono font-black text-slate-900">
                       {it.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

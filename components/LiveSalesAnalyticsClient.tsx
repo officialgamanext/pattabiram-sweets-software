@@ -35,6 +35,7 @@ import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import CustomDatePicker from '@/components/CustomDatePicker';
 import { usePrinter } from '@/context/PrinterContext';
+import { useBusinessSettings, formatStoreAddress, formatStorePhone } from '@/lib/businessSettings';
 import { toast } from '@/context/ToastContext';
 
 interface LiveSaleItem {
@@ -90,7 +91,8 @@ export interface LiveSaleDoc {
 }
 
 export default function LiveSalesAnalyticsClient() {
-  const { printReceipt } = usePrinter();
+  const { isConnected: isPrinterConnected, printerType, printReceipt, printWindow } = usePrinter();
+  const { settings: businessSettings } = useBusinessSettings();
   const [sales, setSales] = useState<LiveSaleDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -369,8 +371,22 @@ export default function LiveSalesAnalyticsClient() {
   // Reprint Thermal Receipt
   const handleReprint = (sale: LiveSaleDoc) => {
     try {
-      const formattedItems = sale.items.map((i) => ({
+      if (!isPrinterConnected || (printerType !== 'USB' && printerType !== 'Bluetooth')) {
+        if (viewSale?.id === sale.id) {
+          printWindow();
+        } else {
+          setViewSale(sale);
+          setTimeout(printWindow, 150);
+        }
+        return;
+      }
+      const formattedItems = sale.items.map((i: any) => ({
         name: i.itemName,
+        variationLabel:
+          i.variationLabel ||
+          (Array.isArray(i.selectedVariations)
+            ? i.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+            : ''),
         qty: i.weight,
         unit: i.weightUnit,
         price: i.unitPrice,
@@ -382,6 +398,14 @@ export default function LiveSalesAnalyticsClient() {
       const timeStr = dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
       printReceipt({
+        storeName: businessSettings.businessName,
+        storeTagline: businessSettings.tagline,
+        storeAddress: formatStoreAddress(businessSettings),
+        storePhone: formatStorePhone(businessSettings),
+        storeEmail: businessSettings.email,
+        storeGst: businessSettings.gstNumber,
+        storeFssai: businessSettings.fssaiNumber,
+        storeWebsite: businessSettings.website,
         billNo: sale.receiptNumber,
         dateStr,
         timeStr,
@@ -405,6 +429,7 @@ export default function LiveSalesAnalyticsClient() {
         grandTotal: sale.grandTotal,
         receivedAmount: sale.receivedAmount,
         creditAmount: sale.creditAmount,
+        footerNote: businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!',
       });
       toast.success(`Receipt #${sale.receiptNumber} sent to printer!`);
     } catch (err) {
@@ -1122,12 +1147,24 @@ export default function LiveSalesAnalyticsClient() {
             </div>
 
             {/* Modal Body: Thermal Style View */}
-            <div className="p-5 max-h-[75vh] overflow-y-auto space-y-4 text-xs font-mono">
+            <div id="receipt-print-area" className="p-5 max-h-[75vh] overflow-y-auto space-y-4 text-xs font-mono">
               <div className="text-center pb-2 border-b border-dashed border-slate-300">
-                <h2 className="font-bold text-base font-sans text-slate-800">PATTABIRAM SWEETS</h2>
-                <p className="text-[10px] text-slate-500 font-sans">Fresh Sweets, Savouries & Snacks</p>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  {viewSale.createdAt?.toDate ? viewSale.createdAt.toDate().toLocaleString('en-IN') : viewSale.dateStr}
+                <h2 className="font-bold text-base font-sans uppercase tracking-wide text-slate-800">
+                  {businessSettings.businessName || 'Pattabiram Sweets'}
+                </h2>
+                {businessSettings.tagline && (
+                  <p className="text-[10px] text-slate-500 font-sans italic">{businessSettings.tagline}</p>
+                )}
+                <p className="text-[10px] text-slate-500 font-sans">{formatStoreAddress(businessSettings)}</p>
+                <p className="text-[10px] text-slate-500 font-sans">Ph: {formatStorePhone(businessSettings)}</p>
+                {businessSettings.gstNumber && (
+                  <p className="text-[10px] font-semibold text-slate-700">GSTIN: {businessSettings.gstNumber}</p>
+                )}
+                {businessSettings.fssaiNumber && (
+                  <p className="text-[9px] text-slate-500">FSSAI: {businessSettings.fssaiNumber}</p>
+                )}
+                <p className="text-[10px] text-slate-500 mt-1 pt-1 border-t border-dashed border-slate-200">
+                  Bill #{viewSale.receiptNumber} &bull; {viewSale.createdAt?.toDate ? viewSale.createdAt.toDate().toLocaleString('en-IN') : viewSale.dateStr}
                 </p>
                 <p className="text-[10px] text-slate-600 font-semibold mt-0.5">
                   Cashier: {viewSale.cashierName}
@@ -1159,20 +1196,30 @@ export default function LiveSalesAnalyticsClient() {
                   <span className="col-span-3 text-center">Qty/Wt</span>
                   <span className="col-span-3 text-right">Amount</span>
                 </div>
-                {viewSale.items.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 text-slate-700 py-0.5">
-                    <div className="col-span-6 truncate font-sans">
-                      <p className="font-semibold text-slate-900">{item.itemName}</p>
-                      <p className="text-[10px] text-slate-500">@ ₹{item.unitPrice}/kg</p>
+                {viewSale.items.map((item: any, idx) => {
+                  const varLabel =
+                    item.variationLabel ||
+                    (Array.isArray(item.selectedVariations)
+                      ? item.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                      : '');
+                  return (
+                    <div key={idx} className="grid grid-cols-12 text-slate-700 py-0.5">
+                      <div className="col-span-6 font-sans">
+                        <p className="font-semibold text-slate-900">
+                          {item.itemName}
+                          {varLabel ? <span className="font-normal text-slate-600"> ({varLabel})</span> : null}
+                        </p>
+                        <p className="text-[10px] text-slate-500">@ ₹{Number(item.unitPrice || 0).toFixed(2).replace(/\.00$/, '')}/{item.weightUnit || 'kg'}</p>
+                      </div>
+                      <div className="col-span-3 text-center self-center">
+                        {item.weight} {item.weightUnit}
+                      </div>
+                      <div className="col-span-3 text-right font-bold self-center">
+                        ₹{item.lineTotal.toFixed(2)}
+                      </div>
                     </div>
-                    <div className="col-span-3 text-center self-center">
-                      {item.weight} {item.weightUnit}
-                    </div>
-                    <div className="col-span-3 text-right font-bold self-center">
-                      ₹{item.lineTotal.toFixed(2)}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Calculation Summary */}
@@ -1260,6 +1307,11 @@ export default function LiveSalesAnalyticsClient() {
                     ))}
                   </div>
                 )}
+              </div>
+
+              <div className="text-center text-[10px] text-slate-500 pt-2 border-t border-dashed border-slate-300">
+                <p>{businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets!'}</p>
+                <p>Visit Again!</p>
               </div>
             </div>
 

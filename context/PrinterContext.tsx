@@ -2,7 +2,14 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { generateTestReceipt, generateReceiptEscPos, ReceiptData } from '@/lib/escpos';
-import { getBusinessSettingsSync, formatStoreAddress, formatStorePhone, calculateTax } from '@/lib/businessSettings';
+import {
+  getBusinessSettings,
+  getBusinessSettingsSync,
+  useBusinessSettings,
+  formatStoreAddress,
+  formatStorePhone,
+  calculateTax,
+} from '@/lib/businessSettings';
 import { toast } from '@/context/ToastContext';
 
 export type PrinterType = 'USB' | 'Bluetooth' | 'None';
@@ -46,6 +53,7 @@ const BLE_SERVICES = [
 ];
 
 export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { settings: liveBusinessSettings } = useBusinessSettings();
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [printerType, setPrinterType] = useState<PrinterType>('None');
   const [usbSubtype, setUsbSubtype] = useState<UsbSubtype>('None');
@@ -537,7 +545,7 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Formatted Receipt Print (Auto-enriches with live business settings from Settings page)
   const printReceipt = useCallback(
     async (data: ReceiptData): Promise<boolean> => {
-      const s = getBusinessSettingsSync();
+      const s = liveBusinessSettings || (await getBusinessSettings()) || getBusinessSettingsSync();
       const isInclusive = (data.taxType || s.gstType) !== 'exclusive';
       const baseForTax = isInclusive ? (data.grandTotal || data.subtotal) : (data.taxableAmount || data.subtotal);
       const taxCalc = calculateTax(baseForTax, s);
@@ -551,21 +559,21 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({ child
         sgstPercent: data.sgstPercent !== undefined ? data.sgstPercent : taxCalc.sgstPercent,
         taxableAmount: data.taxableAmount !== undefined ? data.taxableAmount : taxCalc.taxableAmount,
         subtotal: isInclusive ? (data.taxableAmount !== undefined ? data.taxableAmount : taxCalc.taxableAmount) : data.subtotal,
-        storeName: (data.storeName && data.storeName !== 'PATTABIRAM SWEETS') ? data.storeName : (s.businessName || 'PATTABIRAM SWEETS'),
-        storeTagline: data.storeTagline || s.tagline,
-        storeAddress: (data.storeAddress && !data.storeAddress.includes('12, Main Road, Pattabiram')) ? data.storeAddress : formatStoreAddress(s),
-        storePhone: (data.storePhone && !data.storePhone.includes('98765 43210')) ? data.storePhone : formatStorePhone(s),
-        storeEmail: data.storeEmail || s.email,
-        storeGst: data.storeGst || s.gstNumber,
-        storeFssai: data.storeFssai || s.fssaiNumber,
-        storeWebsite: data.storeWebsite || s.website,
+        storeName: (data.storeName && data.storeName.trim() && data.storeName !== 'PATTABIRAM SWEETS') ? data.storeName : (s.businessName || 'PATTABIRAM SWEETS'),
+        storeTagline: (data.storeTagline && data.storeTagline.trim()) || s.tagline,
+        storeAddress: (data.storeAddress && data.storeAddress.trim() && !data.storeAddress.includes('12, Main Road, Pattabiram')) ? data.storeAddress : formatStoreAddress(s),
+        storePhone: (data.storePhone && data.storePhone.trim() && !data.storePhone.includes('98765 43210')) ? data.storePhone : formatStorePhone(s),
+        storeEmail: (data.storeEmail && data.storeEmail.trim()) || s.email,
+        storeGst: (data.storeGst && data.storeGst.trim()) || s.gstNumber,
+        storeFssai: (data.storeFssai && data.storeFssai.trim()) || s.fssaiNumber,
+        storeWebsite: (data.storeWebsite && data.storeWebsite.trim()) || s.website,
         footerNote: (data.footerNote && !data.footerNote.includes('Order verified')) ? data.footerNote : (s.footerNote || data.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!'),
       };
 
       const rawBytes = generateReceiptEscPos(enrichedData, paperWidth);
       return await printRaw(rawBytes);
     },
-    [paperWidth, printRaw]
+    [liveBusinessSettings, paperWidth, printRaw]
   );
 
   // Standard window.print fallback

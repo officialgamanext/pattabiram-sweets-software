@@ -620,6 +620,14 @@ export default function LiveSalesClient() {
       if (isPrinterConnected) {
         try {
           await printReceipt({
+            storeName: businessSettings.businessName,
+            storeTagline: businessSettings.tagline,
+            storeAddress: formatStoreAddress(businessSettings),
+            storePhone: formatStorePhone(businessSettings),
+            storeEmail: businessSettings.email,
+            storeGst: businessSettings.gstNumber,
+            storeFssai: businessSettings.fssaiNumber,
+            storeWebsite: businessSettings.website,
             billNo: activeBillNo,
             dateStr,
             timeStr,
@@ -633,8 +641,13 @@ export default function LiveSalesClient() {
             paymentStatus: paymentStatus,
             splitCash: selectedPayment === 'Split' ? parseFloat(posSplitCash) || 0 : undefined,
             splitUpi: selectedPayment === 'Split' ? parseFloat(posSplitUPI) || 0 : undefined,
-            items: cart.map((i) => ({
+            items: cart.map((i: any) => ({
               name: i.name,
+              variationLabel:
+                i.variationLabel ||
+                (Array.isArray(i.selectedVariations)
+                  ? i.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                  : ''),
               qty: i.quantity,
               unit: i.unit,
               price: i.price,
@@ -653,6 +666,7 @@ export default function LiveSalesClient() {
             grandTotal,
             receivedAmount,
             creditAmount,
+            footerNote: businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!',
           });
           toast.success('Printed Receipt', 'Live sale receipt sent to thermal printer.');
         } catch (printErr) {
@@ -1418,10 +1432,16 @@ export default function LiveSalesClient() {
 
             {/* Receipt Summary Card */}
             <div id="receipt-print-area" className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-2">
-              <div className="text-center pb-2 border-b border-slate-200">
-                <h4 className="font-extrabold text-slate-900 text-sm">{businessSettings.businessName}</h4>
-                <p className="text-[10px] text-slate-400 font-mono">{lastSettledBill.billNo}</p>
-                <p className="text-[10px] text-slate-500 mt-0.5">{lastSettledBill.date} {lastSettledBill.time}</p>
+              <div className="text-center pb-2 border-b border-dashed border-slate-300">
+                <h4 className="font-extrabold text-slate-900 text-sm uppercase tracking-wide">{businessSettings.businessName || 'Pattabiram Sweets'}</h4>
+                {businessSettings.tagline && <p className="text-[10px] text-slate-500 italic">{businessSettings.tagline}</p>}
+                <p className="text-[10px] text-slate-500">{formatStoreAddress(businessSettings)}</p>
+                <p className="text-[10px] text-slate-500">Ph: {formatStorePhone(businessSettings)}</p>
+                {businessSettings.gstNumber && <p className="text-[10px] font-semibold text-slate-700">GSTIN: {businessSettings.gstNumber}</p>}
+                {businessSettings.fssaiNumber && <p className="text-[9px] text-slate-500">FSSAI: {businessSettings.fssaiNumber}</p>}
+                <div className="mt-1 pt-1 border-t border-dashed border-slate-300 text-[10px] text-slate-600 font-mono">
+                  {lastSettledBill.billNo} &bull; {lastSettledBill.date} {lastSettledBill.time}
+                </div>
               </div>
 
               {(lastSettledBill.customerName || lastSettledBill.customerPhone || lastSettledBill.customerEmail || lastSettledBill.customerAddress) && (
@@ -1442,12 +1462,22 @@ export default function LiveSalesClient() {
               )}
 
               <div className="space-y-1 divide-y divide-slate-100 max-h-40 overflow-y-auto pr-1">
-                {lastSettledBill.items.map((it) => (
-                  <div key={it.id} className="pt-1 flex justify-between text-[11px]">
-                    <span className="truncate pr-2">{it.name} ({it.quantity}{it.unit})</span>
-                    <span className="font-bold font-mono">₹{it.totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                  </div>
-                ))}
+                {lastSettledBill.items.map((it: any) => {
+                  const varLabel =
+                    it.variationLabel ||
+                    (Array.isArray(it.selectedVariations)
+                      ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                      : '');
+                  return (
+                    <div key={it.id} className="pt-1 flex justify-between text-[11px] gap-2">
+                      <span className="pr-2">
+                        {it.name}
+                        {varLabel ? ` (${varLabel})` : ''} ({it.quantity}{it.unit})
+                      </span>
+                      <span className="font-bold font-mono shrink-0">₹{it.totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="pt-2 border-t border-slate-200 flex justify-between font-black text-xs text-slate-700">
@@ -1482,6 +1512,11 @@ export default function LiveSalesClient() {
                   <span className="font-mono font-black text-sm text-amber-700">₹{lastSettledBill.creditAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
                 </div>
               ) : null}
+
+              <div className="text-center text-[9.5px] text-slate-500 pt-2 border-t border-dashed border-slate-300">
+                <p>{businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets!'}</p>
+                <p>Visit Again!</p>
+              </div>
             </div>
 
             {/* Print Buttons */}
@@ -1491,6 +1526,14 @@ export default function LiveSalesClient() {
                 onClick={async () => {
                   if (isPrinterConnected) {
                     await printReceipt({
+                      storeName: businessSettings.businessName,
+                      storeTagline: businessSettings.tagline,
+                      storeAddress: formatStoreAddress(businessSettings),
+                      storePhone: formatStorePhone(businessSettings),
+                      storeEmail: businessSettings.email,
+                      storeGst: businessSettings.gstNumber,
+                      storeFssai: businessSettings.fssaiNumber,
+                      storeWebsite: businessSettings.website,
                       billNo: lastSettledBill.billNo,
                       dateStr: lastSettledBill.date,
                       timeStr: lastSettledBill.time,
@@ -1506,8 +1549,13 @@ export default function LiveSalesClient() {
                       splitUpi: lastSettledBill.splitUpi,
                       cashGiven: lastSettledBill.cashGiven,
                       balanceReturn: lastSettledBill.balanceReturn,
-                      items: lastSettledBill.items.map((i) => ({
+                      items: lastSettledBill.items.map((i: any) => ({
                         name: i.name,
+                        variationLabel:
+                          i.variationLabel ||
+                          (Array.isArray(i.selectedVariations)
+                            ? i.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                            : ''),
                         qty: i.quantity,
                         unit: i.unit,
                         price: i.price,
@@ -1526,6 +1574,7 @@ export default function LiveSalesClient() {
                       grandTotal: lastSettledBill.total,
                       receivedAmount: lastSettledBill.receivedAmount,
                       creditAmount: lastSettledBill.creditAmount,
+                      footerNote: businessSettings.footerNote || 'Thank you for choosing Pattabiram Sweets! Visit again!',
                     });
                   } else {
                     printWindow();

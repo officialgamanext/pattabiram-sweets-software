@@ -228,6 +228,11 @@ export default function WalkInSalesClient() {
           if (!price && total > 0 && qty > 0) price = total / qty;
           return {
             name: it.name || it.itemName || it.item || 'Item',
+            variationLabel:
+              it.variationLabel ||
+              (Array.isArray(it.selectedVariations)
+                ? it.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                : ''),
             qty: qty,
             unit: it.unit || 'kg',
             price: price,
@@ -506,17 +511,27 @@ export default function WalkInSalesClient() {
                   <span className="w-1/4 text-center">Qty</span>
                   <span className="w-1/4 text-right">Total</span>
                 </div>
-                {activeOrderModal.items?.map((item, idx) => (
-                  <div key={idx} className="py-1">
-                    <div className="flex justify-between">
-                      <span className="font-semibold text-slate-900">{item.name}</span>
-                      <span className="font-bold">₹{item.amount}</span>
+                {activeOrderModal.items?.map((item: any, idx) => {
+                  const varLabel =
+                    item.variationLabel ||
+                    (Array.isArray(item.selectedVariations)
+                      ? item.selectedVariations.map((sv: any) => `${sv.variationName}: ${sv.value}`).join(', ')
+                      : '');
+                  return (
+                    <div key={idx} className="py-1">
+                      <div className="flex justify-between gap-2">
+                        <span className="font-semibold text-slate-900">
+                          {item.name}
+                          {varLabel ? <span className="text-slate-600 font-normal"> ({varLabel})</span> : null}
+                        </span>
+                        <span className="font-bold shrink-0">₹{item.amount}</span>
+                      </div>
+                      <div className="text-[9px] text-slate-500">
+                        {item.quantity} {item.unit} x ₹{item.price ? Number(item.price).toFixed(2).replace(/\.00$/, '') : '0'}
+                      </div>
                     </div>
-                    <div className="text-[9px] text-slate-500">
-                      {item.quantity} {item.unit} x ₹{item.price}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* 3. Sub Total, Discount, Grand Total, Received Amount, Payment Status */}

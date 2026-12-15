@@ -49,6 +49,7 @@ import { toast } from '@/context/ToastContext';
 import Pagination from '@/components/Pagination';
 import CustomDatePicker from '@/components/CustomDatePicker';
 import A4InvoiceModal from '@/components/A4InvoiceModal';
+import WholesalerOrderStatementModal from '@/components/WholesalerOrderStatementModal';
 import { useBusinessSettings } from '@/lib/businessSettings';
 
 export interface WholesalerItem {
@@ -184,10 +185,15 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
   // Orders Tab States (Pagination with limit 24 per page)
   const [ordersSearch, setOrdersSearch] = useState('');
   const [ordersStatusFilter, setOrdersStatusFilter] = useState('All');
-  const [ordersDateFilterType, setOrdersDateFilterType] = useState<'All' | 'today' | 'yesterday' | 'custom'>('today');
+  const [ordersDateFilterType, setOrdersDateFilterType] = useState<'All' | 'today' | 'yesterday' | 'custom' | 'range'>('today');
   const [ordersCustomDate, setOrdersCustomDate] = useState<string>(getTodayDateStr());
+  const [ordersFromDate, setOrdersFromDate] = useState<string>(getTodayDateStr());
+  const [ordersToDate, setOrdersToDate] = useState<string>(getTodayDateStr());
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 24;
+
+  // A4 Order Statement Print Modal State
+  const [isStatementModalOpen, setIsStatementModalOpen] = useState(false);
 
   // Credit Tab States
   const [creditFilter, setCreditFilter] = useState<'Pending' | 'All'>('Pending');
@@ -330,16 +336,72 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
         if (orderDateStr !== yesterdayStr) return false;
       } else if (ordersDateFilterType === 'custom') {
         if (ordersCustomDate && orderDateStr !== ordersCustomDate) return false;
+      } else if (ordersDateFilterType === 'range') {
+        if (!orderDateStr) return false;
+        const minDate =
+          ordersFromDate && ordersToDate
+            ? ordersFromDate <= ordersToDate
+              ? ordersFromDate
+              : ordersToDate
+            : ordersFromDate || '';
+        const maxDate =
+          ordersFromDate && ordersToDate
+            ? ordersFromDate <= ordersToDate
+              ? ordersToDate
+              : ordersFromDate
+            : ordersToDate || '';
+        if (minDate && orderDateStr < minDate) return false;
+        if (maxDate && orderDateStr > maxDate) return false;
       }
 
       return true;
     });
-  }, [orders, ordersStatusFilter, ordersSearch, ordersDateFilterType, ordersCustomDate]);
+  }, [orders, ordersStatusFilter, ordersSearch, ordersDateFilterType, ordersCustomDate, ordersFromDate, ordersToDate]);
 
   // Reset page when any filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [ordersSearch, ordersStatusFilter, ordersDateFilterType, ordersCustomDate]);
+  }, [ordersSearch, ordersStatusFilter, ordersDateFilterType, ordersCustomDate, ordersFromDate, ordersToDate]);
+
+  // Statement Print Date Bounds
+  const statementDateMeta = useMemo(() => {
+    const todayStr = getTodayDateStr();
+    const yesterdayStr = getYesterdayDateStr();
+    if (ordersDateFilterType === 'range') {
+      const fromD =
+        ordersFromDate && ordersToDate
+          ? ordersFromDate <= ordersToDate
+            ? ordersFromDate
+            : ordersToDate
+          : ordersFromDate || ordersToDate || todayStr;
+      const toD =
+        ordersFromDate && ordersToDate
+          ? ordersFromDate <= ordersToDate
+            ? ordersToDate
+            : ordersFromDate
+          : ordersToDate || ordersFromDate || todayStr;
+      return { fromDate: fromD, toDate: toD, periodLabel: 'Date Range (Inclusive)' };
+    }
+    if (ordersDateFilterType === 'today') {
+      return { fromDate: todayStr, toDate: todayStr, periodLabel: 'Today' };
+    }
+    if (ordersDateFilterType === 'yesterday') {
+      return { fromDate: yesterdayStr, toDate: yesterdayStr, periodLabel: 'Yesterday' };
+    }
+    if (ordersDateFilterType === 'custom') {
+      return {
+        fromDate: ordersCustomDate || todayStr,
+        toDate: ordersCustomDate || todayStr,
+        periodLabel: 'Selected Date',
+      };
+    }
+    const keys = filteredOrders.map(getOrderDateKey).filter(Boolean).sort();
+    return {
+      fromDate: keys.length > 0 ? keys[0] : 'All',
+      toDate: keys.length > 0 ? keys[keys.length - 1] : 'All',
+      periodLabel: 'All Dates',
+    };
+  }, [ordersDateFilterType, ordersFromDate, ordersToDate, ordersCustomDate, filteredOrders]);
 
   // Paginated Orders (24 items per page)
   const paginatedOrders = useMemo(() => {
@@ -851,6 +913,17 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
                   >
                     Custom Date
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrdersDateFilterType('range')}
+                    className={`h-7.5 px-3 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                      ordersDateFilterType === 'range'
+                        ? 'bg-white text-[#02626D] shadow-2xs border border-slate-200/80 font-bold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    From - To
+                  </button>
                 </div>
 
                 {/* Custom Date Picker & Prev/Next Day Controls */}
@@ -885,10 +958,40 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
                     </button>
                   </div>
                 )}
+
+                {/* From & To Inclusive Date Range Pickers */}
+                {ordersDateFilterType === 'range' && (
+                  <div className="flex items-center gap-1.5 flex-wrap bg-teal-50/60 border border-teal-200 rounded-lg px-2 py-1 shadow-2xs animate-in fade-in duration-150">
+                    <span className="text-[11px] font-bold text-teal-800">From:</span>
+                    <CustomDatePicker
+                      value={ordersFromDate}
+                      onChange={(newDate) => {
+                        setOrdersFromDate(newDate);
+                        setOrdersDateFilterType('range');
+                      }}
+                      allowAll={false}
+                      size="sm"
+                      className="border-0 shadow-none bg-transparent p-0"
+                      buttonClassName="bg-white border border-slate-200 hover:bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-800 rounded-md"
+                    />
+                    <span className="text-[11px] font-bold text-teal-800 ml-0.5">To:</span>
+                    <CustomDatePicker
+                      value={ordersToDate}
+                      onChange={(newDate) => {
+                        setOrdersToDate(newDate);
+                        setOrdersDateFilterType('range');
+                      }}
+                      allowAll={false}
+                      size="sm"
+                      className="border-0 shadow-none bg-transparent p-0"
+                      buttonClassName="bg-white border border-slate-200 hover:bg-slate-50 px-2 py-0.5 text-xs font-bold text-slate-800 rounded-md"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Row 2: Status & Results info */}
+            {/* Row 2: Status, Results info & A4 Print */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500 font-semibold">Status:</span>
@@ -909,7 +1012,7 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
                 </select>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-500">
+              <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
                 <span>
                   Showing <strong className="text-slate-800 font-bold">{filteredOrders.length}</strong> of{' '}
                   <strong className="text-slate-800 font-bold">{orders.length}</strong> orders
@@ -919,6 +1022,8 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
                     type="button"
                     onClick={() => {
                       setOrdersDateFilterType('today');
+                      setOrdersFromDate(getTodayDateStr());
+                      setOrdersToDate(getTodayDateStr());
                       setOrdersStatusFilter('All');
                       setOrdersSearch('');
                     }}
@@ -927,6 +1032,16 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
                     Reset filters
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setIsStatementModalOpen(true)}
+                  disabled={filteredOrders.length === 0}
+                  className="h-8 px-3 text-xs font-bold rounded-xl bg-[#02626D] hover:bg-[#014d56] text-white shadow-2xs inline-flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  title="Print A4 Order Statement for the filtered list"
+                >
+                  <Printer size={13} />
+                  <span>Print List (A4)</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1352,6 +1467,21 @@ export default function WholesalerDetailClient({ wholesalerId }: { wholesalerId:
         onClose={() => setA4InvoiceOrder(null)}
         order={a4InvoiceOrder}
       />
+
+      {/* ── A4 Order List Statement Print Modal ───────────────────────────── */}
+      {wholesaler && (
+        <WholesalerOrderStatementModal
+          isOpen={isStatementModalOpen && !a4InvoiceOrder}
+          onClose={() => setIsStatementModalOpen(false)}
+          wholesaler={wholesaler}
+          orders={filteredOrders}
+          fromDate={statementDateMeta.fromDate}
+          toDate={statementDateMeta.toDate}
+          periodLabel={statementDateMeta.periodLabel}
+          businessSettings={businessSettings}
+          getOrderDateKey={getOrderDateKey}
+        />
+      )}
     </div>
   );
 }
